@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.7.0"
+#define FW_VERSION "0.8.4"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -81,6 +81,7 @@ void settingsLoad() {
   cfg.sleepMin  = prefs.getUChar("sleepm", cfg.sleepMin);
   cfg.speed   = prefs.getUChar("speed", cfg.speed);
   cfg.show    = prefs.getUShort("show", cfg.show);
+  cfg.vu      = prefs.getBool("vu", cfg.vu);
   prefs.end();
   if (cfg.bright > 3) cfg.bright = 3;
 }
@@ -103,6 +104,7 @@ void settingsSave() {
   prefs.putUChar("sleepm", cfg.sleepMin);
   prefs.putUChar("speed", cfg.speed);
   prefs.putUShort("show", cfg.show);
+  prefs.putBool("vu", cfg.vu);
   prefs.end();
 }
 
@@ -137,6 +139,7 @@ void setup() {
   // Waking from deep sleep is a restart for the chip, but not for the person holding
   // it: go straight to the clock (the time survives the sleep) and connect quietly.
   if (sleepWake) uiShowMain(); else uiShowMessage("Starting", "v" FW_VERSION);
+  vuBegin();       // microphone task, idle until the VU meter is on screen
   feedBegin();     // background task, waits for WiFi
   netBegin();      // connects or opens the setup portal
 }

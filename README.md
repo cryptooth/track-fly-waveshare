@@ -49,9 +49,20 @@ On battery: after fitting the battery, connect USB once to wake the board; after
 | | short press | long press |
 |---|---|---|
 | BOOT | brightness (25/50/75/100%); two quick presses: play/pause | 3 s: WiFi setup mode |
-| PWR | screen on/off | 2 s: power off (on battery) |
+| PWR | screen on/off; two quick presses: VU meter on/off | 2 s: power off (on battery) |
 
 Touch: one tap opens the control layer (it ignores touches for its first 0.5 s and closes 6 s after the last touch). In it, the top corners `<` `>` switch what to follow (Auto, Roon zones, sources); the left, middle and right thirds are previous, play/pause and next; drag along the bottom row of dots for volume. Hold 2 s on the normal screen for device info.
+
+## VU meter
+
+<img src="media/vu.svg" alt="Twelve columns of dots from 63 Hz to 10 kHz with an orange peak on each" width="640">
+
+Press PWR twice (or tick "VU meter" on the display's page) and, while music plays, the screen becomes a 12-band spectrum: 2/3-octave bands from 63 Hz to 10 kHz, lit dots climbing from the bottom, and an orange peak per band that holds for a moment and falls. The top line keeps the title and artist.
+
+- **It listens to the room.** The sound comes from the board's own microphone (ES7210), not from the music's signal, so voices and other sounds move it too, and how far the display sits from the speakers matters.
+- **It sets its own level.** A reference follows the loudest moments and drifts down about 1 dB a second, so the meter fills its height at any volume. Very low bass is weak: the microphones hear little below about 100 Hz.
+- **It is quick.** 20 ms blocks, a 1024-point FFT and about 30 frames a second: a few hundredths of a second from sound to screen.
+- **Only while it shows.** The microphone and codec are on only while the meter is on screen, and switched off 10 s after.
 
 ## Build
 
@@ -84,11 +95,12 @@ Controls go to `/control?action=playpause|next|prev|volume&value=40`. The full f
 ## Credits
 
 - Board support (`i2c_bsp.*`, `user_config.h`) is based on Waveshare's examples for this board.
+- Microphone: Espressif's [esp_codec_dev](https://components.espressif.com/components/espressif/esp_codec_dev) (Apache 2.0) and `codec_board` (Espressif MIT), as shipped in Waveshare's audio example, in `trackfly_ekran/src/`.
 - [LVGL](https://lvgl.io) and [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) for drawing, [ArduinoJson](https://arduinojson.org) (MIT, included as a single header) for the feed.
 - Fonts: [Kode Mono](https://github.com/isaozler/kode-mono) (SIL Open Font License), converted with lv_font_conv.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). ArduinoJson, LVGL and Arduino_GFX keep their own licenses, and the Kode Mono fonts are under the SIL Open Font License.
+MIT, see [LICENSE](LICENSE). ArduinoJson, LVGL, Arduino_GFX and the Espressif codec code in `trackfly_ekran/src/` keep their own licenses (each folder has its LICENSE), and the Kode Mono fonts are under the SIL Open Font License.
 
 Not affiliated with Waveshare, Apple, Spotify, Roon Labs or Plex.

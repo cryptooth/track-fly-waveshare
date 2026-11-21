@@ -46,8 +46,15 @@ static void touchCb(lv_indev_t *, lv_indev_data_t *data) {
   static bool swallow = false;   // a touch that woke the screen is not passed on
   uint8_t buf[32] = {0};
   data->state = LV_INDEV_STATE_RELEASED;
-  if (i2c_master_touch_write_read(disp_touch_dev_handle, (uint8_t *)cmd, 11, buf, 32) != ESP_OK) return;
-  if (buf[1] == 0 || buf[1] >= 5) { swallow = false; return; }
+  static uint8_t seen = 0;        // consecutive reads that reported a touch
+  if (i2c_master_touch_write_read(disp_touch_dev_handle, (uint8_t *)cmd, 11, buf, 32) != ESP_OK) { seen = 0; return; }
+  int rx = (((uint16_t)buf[2] & 0x0f) << 8) | buf[3];
+  int ry = (((uint16_t)buf[4] & 0x0f) << 8) | buf[5];
+  // A real finger is reported with a sane position on two reads in a row; single
+  // garbage frames (seen overnight on a board left idle) are ignored.
+  if (buf[1] == 0 || buf[1] >= 5 || rx > SCR_W || ry > 172) { seen = 0; swallow = false; return; }
+  if (seen < 2) seen++;
+  if (seen < 2) return;
   if (!screenOn) { backlightSet(true); swallow = true; }
   else if ((idleDark || (nightActive && cfg.nightMode == 1)) && millis() > peekUntil) {
     peekUntil = millis() + 15000; backlightApply(); swallow = true;
@@ -245,9 +252,22 @@ void buttonsUpdate() {
     uiToast(String("Brightness ") + BRIGHT_LABEL[cfg.bright] + "%");
   }
 
+  // PWR: one press = screen on/off (after 350 ms, in case a second press follows),
+  // two quick presses = VU meter on/off, hold 2 s = power off.
+  static uint32_t pwrPending = 0;
   int p = bPwr.poll(2000);
-  if (p == 1) backlightSet(!screenOn);
-  else if (p == 2 && pwrArmed) powerOff();
+  if (p == 1) {
+    if (pwrPending && millis() - pwrPending < 350) {
+      pwrPending = 0;
+      cfg.vu = !cfg.vu;
+      settingsSave();
+      if (!screenOn) backlightSet(true);
+      uiToast(cfg.vu ? "VU meter on" : "VU meter off");
+    } else {
+      pwrPending = millis();
+    }
+  } else if (p == 2 && pwrArmed) { pwrPending = 0; powerOff(); }
+  if (pwrPending && millis() - pwrPending >= 350) { pwrPending = 0; backlightSet(!screenOn); }
 }
 
 void powerOff() {

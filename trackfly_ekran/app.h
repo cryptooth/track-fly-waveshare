@@ -22,6 +22,7 @@ struct Settings {
   uint8_t sleepMin = 5;             // ...after this many idle minutes
   uint8_t speed  = 1;               // text scroll: 0 slow, 1 normal, 2 fast
   uint16_t show  = 0xFFFF;          // SHOW_* bits: what the screen shows
+  bool vu        = false;           // the dot row is a VU meter (microphone) while music plays
 };
 
 #define SHOW_ALBUM   0x01   // album after the artist
@@ -95,6 +96,14 @@ struct CtrlMsg { char action[12]; int value; };   // one queued /control request
 int  feedTargets(Target *out, int max);
 void feedControl(const char *action, int value = -1);   // queued, sent by the feed task
 bool feedTakeDiscovered(String &base);                   // new Track Fly address found on the LAN
+
+// ---------- vu.ino ----------
+void vuBegin();
+void vuRun(bool on);             // microphone on/off (only while the meter is on screen)
+#define VU_BANDS 12              // 2/3-octave bands, 63 Hz .. 10 kHz
+float vuLevel();                 // 0..1, latest 20 ms block against the room's reference
+float vuBandLevel(int band);     // 0..1 per band
+bool vuActive();
 
 // ---------- ui.ino ----------
 void uiInit();

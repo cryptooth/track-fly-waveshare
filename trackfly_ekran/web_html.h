@@ -106,6 +106,7 @@ static const char CONTROL_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><me
 <label class=chk><input type=checkbox data-bit=64> Track position (3/12, playlist 14/52, tracks left)</label>
 <label class=chk><input type=checkbox data-bit=1> Album after the artist</label>
 <label class=chk><input type=checkbox data-bit=4> Progress dots</label>
+<label class=chk><input type=checkbox id=vu> VU meter: while music plays the screen becomes a 12-band spectrum from the microphone. PWR pressed twice also toggles it.</label>
 <label class=chk><input type=checkbox data-bit=8> Elapsed / total time</label>
 <label class=chk><input type=checkbox data-bit=16> Battery</label>
 <label class=chk><input type=checkbox data-bit=32> Clock when nothing plays (off: screen goes dark, a touch lights it)</label>
@@ -155,7 +156,7 @@ async function poll(){
   $('bat').textContent=j.bat+'% · '+j.volts.toFixed(2)+' V'+(j.charging?' · charging':'');
   $('wifi').textContent=j.ssid+' · '+j.rssi+' dBm';$('addr').textContent=j.ip;
   if(first){first=false;
-   $('feed').value=j.feed;$('name').value=j.name;$('rotate').value=j.rotate;$('night').checked=j.night;$('nfrom').value=m2t(j.nightFrom);$('nto').value=m2t(j.nightTo);$('nmode').value=j.nightMode;$('sleep').checked=j.sleep;$('sleepm').value=j.sleepMin;
+   $('feed').value=j.feed;$('name').value=j.name;$('rotate').value=j.rotate;$('night').checked=j.night;$('nfrom').value=m2t(j.nightFrom);$('nto').value=m2t(j.nightTo);$('nmode').value=j.nightMode;$('sleep').checked=j.sleep;$('sleepm').value=j.sleepMin;$('vu').checked=j.vu;
    $('tz').value=j.tz;BR=j.bright;SP=j.speed;seg();
    BITS.forEach(c=>c.checked=(j.show&+c.dataset.bit)!=0);
    const s=$('follow');s.add(new Option('Auto (whatever is playing)','|'));
@@ -169,7 +170,7 @@ async function poll(){
 async function save(){
  const fv=$('follow').value.split('|');
  const b=new URLSearchParams({feed:$('feed').value,source:fv[0],zone:fv.slice(1).join('|'),
-  bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF80),rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,tz:$('tz').value,name:$('name').value});
+  bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF80),rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,vu:$('vu').checked?1:0,tz:$('tz').value,name:$('name').value});
  if($('wpass').value)b.append('wpass',$('wpass').value);
  if($('nopass').checked)b.append('nopass','1');
  $('st').textContent='Saving…';

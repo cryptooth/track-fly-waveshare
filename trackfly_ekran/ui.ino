@@ -42,6 +42,7 @@ static bool playMode = false;
 static NowPlaying cur;
 static uint32_t curRev = 0xFFFFFFFF;
 static int liftIdx = -1;
+static bool vuShown = false;     // spectrum VU meter on screen
 static int shownSec = -1;
 static uint32_t toastUntil = 0, infoUntil = 0;
 static String topText;
@@ -450,7 +451,9 @@ static void buildMain() {
   lblTop = mkLabel(scrMain, &tf_font_small, C_DIM);
   lv_obj_set_pos(lblTop, 20, 10);
   lv_obj_set_width(lblTop, 460);
-  lv_label_set_long_mode(lblTop, LV_LABEL_LONG_MODE_DOTS);
+  // One line, always: a long playlist or title glides instead of wrapping.
+  lv_label_set_long_mode(lblTop, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+  lv_obj_set_height(lblTop, lv_font_get_line_height(&tf_font_small));
   lblBat = mkLabel(scrMain, &tf_font_small, C_DIM);
   lv_obj_set_width(lblBat, 48);
   lv_obj_set_style_text_align(lblBat, LV_TEXT_ALIGN_RIGHT, 0);
@@ -501,6 +504,7 @@ static void buildMain() {
   }
   lv_obj_add_flag(boxPlay, LV_OBJ_FLAG_HIDDEN);
 
+  buildVu();
   buildCtrl();
 
   // info overlay
@@ -578,6 +582,10 @@ static void updateTop() {
   }
   String t;
   if (!wifiReady()) t = "offline";
+  else if (playMode && vuShown) {
+    t = cur.title.length() ? cur.title : cur.text;
+    if (cur.title.length() && cur.artist.length()) t += "  \xC2\xB7  " + cur.artist;
+  }
   else if (playMode) {
     t = sourceName(cur.source);
     if (cur.zone.length()) t += "  \xC2\xB7  " + cur.zone;
@@ -614,8 +622,99 @@ static void updateBattery() {
   lv_obj_set_style_text_color(lblBat, batteryPct <= 15 && !chg ? C_OR : C_DIM, 0);
 }
 
+// ---------- spectrum VU meter (full screen) ----------
+//   ┌───────────────────────────────────────────────────────────────┐
+//   │ TITLE · ARTIST                                      ●●●●○ 82% │
+//   │ ▪▪▪  ▪▪▪  ▪▪▪  ...  12 bands, 3 dots wide, 10 dots tall      │
+//   │ 63   100  160  ...  10K                                        │
+//   └───────────────────────────────────────────────────────────────┘
+// Lit dots climb from the bottom (dim to bright), the peak of each band is an
+// orange row that holds, then falls: the Track Fly lifted dot, twelve times.
+#define VU_COLS   3                 // dots per band
+#define VU_ROWS   10
+#define VU_PITCH  11
+#define VU_D      7
+#define VU_TOP    34
+static const int VU_X0 = (640 - ((VU_BANDS * (VU_COLS + 1) - 1) * VU_PITCH - (VU_PITCH - VU_D))) / 2;
+static const char *VU_LABEL[VU_BANDS] = {"63", "100", "160", "250", "400", "630", "1K", "1K6", "2K5", "4K", "6K3", "10K"};
+static lv_obj_t *boxVu, *vuCanvas;
+static float vuDisp[VU_BANDS], vuPeak[VU_BANDS];
+static uint32_t vuPeakAt[VU_BANDS];
+
+static void vuDraw(lv_event_t *e) {
+  lv_layer_t *layer = lv_event_get_layer(e);
+  lv_area_t a0; lv_obj_get_coords(vuCanvas, &a0);
+  lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d);
+  d.radius = LV_RADIUS_CIRCLE;
+  for (int b = 0; b < VU_BANDS; b++) {
+    int lit = (int)lroundf(vuDisp[b] * VU_ROWS);
+    int pk = constrain((int)lroundf(vuPeak[b] * VU_ROWS) - 1, 0, VU_ROWS - 1);
+    bool showPeak = vuPeak[b] > 0.05f;
+    for (int r = 0; r < VU_ROWS; r++) {            // r = 0 bottom
+      if (showPeak && r == pk) { d.bg_color = C_OR; d.bg_opa = LV_OPA_COVER; }
+      else if (r < lit) { d.bg_color = C_TX; d.bg_opa = 120 + (135 * r) / (VU_ROWS - 1); }
+      else { d.bg_color = C_SLOT; d.bg_opa = LV_OPA_COVER; }
+      for (int c = 0; c < VU_COLS; c++) {
+        lv_area_t a;
+        a.x1 = a0.x1 + VU_X0 + (b * (VU_COLS + 1) + c) * VU_PITCH;
+        a.y1 = a0.y1 + VU_TOP + (VU_ROWS - 1 - r) * VU_PITCH;
+        a.x2 = a.x1 + VU_D - 1; a.y2 = a.y1 + VU_D - 1;
+        lv_draw_rect(layer, &d, &a);
+      }
+    }
+  }
+}
+
+static void buildVu() {
+  boxVu = mkBox(scrMain);
+  vuCanvas = lv_obj_create(boxVu);
+  lv_obj_remove_style_all(vuCanvas);
+  lv_obj_set_size(vuCanvas, 640, 172);
+  lv_obj_remove_flag(vuCanvas, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(vuCanvas, vuDraw, LV_EVENT_DRAW_MAIN, NULL);
+  for (int b = 0; b < VU_BANDS; b++) {
+    lv_obj_t *l = mkLabel(boxVu, &tf_font_small, C_DIM);
+    lv_label_set_text(l, VU_LABEL[b]);
+    lv_obj_set_width(l, VU_COLS * VU_PITCH + 16);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(l, VU_X0 + b * (VU_COLS + 1) * VU_PITCH - 8 - (VU_PITCH - VU_D) / 2, VU_TOP + VU_ROWS * VU_PITCH + 6);
+  }
+  lv_obj_add_flag(boxVu, LV_OBJ_FLAG_HIDDEN);
+}
+
+// Ballistics, ~30 times a second: fast up, slow down, peaks hold 0.8 s then fall.
+static void vuFrame() {
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  if (now - last < 33) return;
+  float dt = (now - last) / 1000.0f;
+  last = now;
+  if (dt > 0.2f) dt = 0.2f;
+  for (int b = 0; b < VU_BANDS; b++) {
+    float l = vuBandLevel(b);
+    if (l > vuDisp[b]) vuDisp[b] += (l - vuDisp[b]) * 0.65f;
+    else vuDisp[b] = max(l, vuDisp[b] - 1.6f * dt);
+    if (vuDisp[b] >= vuPeak[b]) { vuPeak[b] = vuDisp[b]; vuPeakAt[b] = now; }
+    else if (now - vuPeakAt[b] > 800) vuPeak[b] = max(vuDisp[b], vuPeak[b] - 0.8f * dt);
+  }
+  lv_obj_invalidate(vuCanvas);
+}
+
+static void showVu(bool on) {
+  if (on == vuShown) return;
+  vuShown = on;
+  showObj(boxVu, on);
+  showObj(boxPlay, !on && playMode);
+  if (!on) { liftIdx = -1; for (int b = 0; b < VU_BANDS; b++) vuDisp[b] = vuPeak[b] = 0; }
+  topText = "";                       // the top line switches between source and title
+}
+
 static void updateProgress() {
-  if (!playMode) return;
+  bool wantVu = playMode && cfg.vu && screenOn && cur.state == "playing";
+  vuRun(wantVu);
+  showVu(wantVu && vuActive());
+  if (vuShown && !lv_obj_has_flag(boxPlay, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(boxPlay, LV_OBJ_FLAG_HIDDEN);
+  if (!playMode || vuShown) return;
   float pos = cur.position;
   if (cur.state == "playing") pos += (millis() - cur.rxMillis) / 1000.0f;
   bool live = cur.duration <= 0;
@@ -762,7 +861,8 @@ static void sleepCheck() {
 void uiLoop() {
   static uint32_t lastSleepCheck = 0;
   if (millis() - lastSleepCheck > 1000) { lastSleepCheck = millis(); sleepCheck(); }
-  if (!mainActive) return;
+  if (!mainActive) { vuRun(false); return; }
+  if (vuShown) vuFrame();
   static uint32_t last = 0;
   if (millis() - last < 200) return;
   last = millis();

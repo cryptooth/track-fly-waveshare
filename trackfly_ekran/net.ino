@@ -186,6 +186,9 @@ static void handleState() {
   doc["nightMode"] = cfg.nightMode;
   doc["sleep"] = cfg.sleep;
   doc["sleepMin"] = cfg.sleepMin;
+  doc["vu"] = cfg.vu;
+  doc["vuActive"] = vuActive();          // microphone running right now
+  doc["vuLevel"] = vuLevel();
   doc["tz"] = cfg.tz;
   doc["speed"] = cfg.speed;
   doc["show"] = cfg.show;
@@ -227,6 +230,7 @@ static void handleSettings() {
   if (server.hasArg("bltest")) { backlightTest(); server.send(200, "text/plain", "OK"); return; }
   if (server.hasArg("sleep"))     cfg.sleep = server.arg("sleep") == "1";
   if (server.hasArg("sleepMin"))  cfg.sleepMin = constrain(server.arg("sleepMin").toInt(), 1, 120);
+  if (server.hasArg("vu"))        cfg.vu = server.arg("vu") == "1";
   if (server.hasArg("nightMode")) cfg.nightMode = constrain(server.arg("nightMode").toInt(), 0, 1);
   if (server.hasArg("tz")) { cfg.tz = constrain(server.arg("tz").toInt(), -43200, 50400); applyClock(); }
   if (server.hasArg("name")) {
