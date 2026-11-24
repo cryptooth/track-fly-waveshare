@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.8.4"
+#define FW_VERSION "0.9.5"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -81,7 +81,11 @@ void settingsLoad() {
   cfg.sleepMin  = prefs.getUChar("sleepm", cfg.sleepMin);
   cfg.speed   = prefs.getUChar("speed", cfg.speed);
   cfg.show    = prefs.getUShort("show", cfg.show);
+  cfg.newsOn  = prefs.getBool("newson", cfg.newsOn);
+  cfg.newsUrl = prefs.getString("newsurl", cfg.newsUrl);
+  cfg.newsN   = constrain(prefs.getUChar("newsn", cfg.newsN), 1, 30);
   cfg.vu      = prefs.getBool("vu", cfg.vu);
+  cfg.oled    = min<uint8_t>(prefs.getUChar("oled", cfg.oled), 3);
   prefs.end();
   if (cfg.bright > 3) cfg.bright = 3;
 }
@@ -104,7 +108,11 @@ void settingsSave() {
   prefs.putUChar("sleepm", cfg.sleepMin);
   prefs.putUChar("speed", cfg.speed);
   prefs.putUShort("show", cfg.show);
+  prefs.putBool("newson", cfg.newsOn);
+  prefs.putString("newsurl", cfg.newsUrl);
+  prefs.putUChar("newsn", cfg.newsN);
   prefs.putBool("vu", cfg.vu);
+  prefs.putUChar("oled", cfg.oled);
   prefs.end();
 }
 

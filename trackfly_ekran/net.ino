@@ -187,10 +187,15 @@ static void handleState() {
   doc["sleep"] = cfg.sleep;
   doc["sleepMin"] = cfg.sleepMin;
   doc["vu"] = cfg.vu;
+  doc["oled"] = cfg.oled;
   doc["vuActive"] = vuActive();          // microphone running right now
   doc["vuLevel"] = vuLevel();
   doc["tz"] = cfg.tz;
   doc["speed"] = cfg.speed;
+  doc["newsOn"] = cfg.newsOn;
+  doc["newsUrl"] = cfg.newsUrl;
+  doc["newsN"] = cfg.newsN;
+  doc["newsStatus"] = newsStatus();
   doc["show"] = cfg.show;
   doc["hasPass"] = cfg.webPass.length() > 0;
   JsonArray s = doc["targets"].to<JsonArray>();   // the "Follow" menu, same list as on the device
@@ -231,12 +236,21 @@ static void handleSettings() {
   if (server.hasArg("sleep"))     cfg.sleep = server.arg("sleep") == "1";
   if (server.hasArg("sleepMin"))  cfg.sleepMin = constrain(server.arg("sleepMin").toInt(), 1, 120);
   if (server.hasArg("vu"))        cfg.vu = server.arg("vu") == "1";
+  if (server.hasArg("oled"))      { cfg.oled = constrain(server.arg("oled").toInt(), 0, 3); uiApplyTheme(); }
   if (server.hasArg("nightMode")) cfg.nightMode = constrain(server.arg("nightMode").toInt(), 0, 1);
   if (server.hasArg("tz")) { cfg.tz = constrain(server.arg("tz").toInt(), -43200, 50400); applyClock(); }
   if (server.hasArg("name")) {
     String nm = sanitizeHost(server.arg("name"));
     if (nm != cfg.name) { cfg.name = nm; startMdns(); }
   }
+  if (server.hasArg("newsUrl")) {
+    String u = server.arg("newsUrl"); u.trim();
+    if (u.length() && !u.startsWith("http://") && !u.startsWith("https://")) u = "https://" + u;
+    cfg.newsUrl = u.substring(0, 300);
+  }
+  if (server.hasArg("newsOn")) cfg.newsOn = server.arg("newsOn") == "1" && cfg.newsUrl.length();
+  if (server.hasArg("newsN"))  cfg.newsN = constrain(server.arg("newsN").toInt(), 1, 30);
+  if (server.hasArg("newsOn") || server.hasArg("newsUrl")) newsRefresh();
   if (server.hasArg("speed")) cfg.speed = constrain(server.arg("speed").toInt(), 0, 2);
   if (server.hasArg("show"))  cfg.show = (uint16_t)server.arg("show").toInt();
   uiApplySettings();

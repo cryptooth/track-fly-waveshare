@@ -15,11 +15,26 @@ LV_FONT_DECLARE(tf_font_clock);
 
 extern Settings cfg;
 
-#define C_BG    lv_color_hex(0x0E0E0F)
-#define C_TX    lv_color_hex(0xF2EFEA)
-#define C_DIM   lv_color_hex(0x8E8B86)
-#define C_SLOT  lv_color_hex(0x343437)
-#define C_OR    lv_color_hex(0xFF5A1F)
+// Palette: background, text, dim text, empty dot, accent (the lifted dot).
+// OLED mode swaps it for a one-colour phosphor look, green or amber.
+static const uint32_t PALETTES[4][5] = {
+  {0x0E0E0F, 0xF2EFEA, 0x8E8B86, 0x343437, 0xFF5A1F},   // Track Fly
+  {0x000000, 0x3CFF7A, 0x1F9A4B, 0x0C3519, 0xC6FFD2},   // green phosphor
+  {0x000000, 0xFFB000, 0xA86C00, 0x3A2500, 0xFFE3A0},   // amber phosphor
+  {0x000000, 0xE4E4E4, 0x7A7A7A, 0x242424, 0xFFFFFF},   // white
+};
+static lv_color_t pal[5];
+static uint8_t palNow = 255;
+#define C_BG    pal[0]
+#define C_TX    pal[1]
+#define C_DIM   pal[2]
+#define C_SLOT  pal[3]
+#define C_OR    pal[4]
+static void palSet(uint8_t m) {
+  if (m > 3) m = 0;
+  palNow = m;
+  for (int i = 0; i < 5; i++) pal[i] = lv_color_hex(PALETTES[m][i]);
+}
 
 #define DOTS      38
 #define DOT_PITCH 12
@@ -31,7 +46,8 @@ extern Settings cfg;
 static lv_obj_t *scrMain, *scrMsg;
 static lv_obj_t *lblTop, *batDots[5], *lblBat;
 static lv_obj_t *boxPlay, *lblTitle, *lblSub, *dots[DOTS], *dotLift, *lblTime;
-static lv_obj_t *boxIdle, *lblClock, *lblDate, *lblIdle, *idleDots[7];
+static lv_obj_t *boxIdle, *lblClock, *lblDate, *lblIdle, *idleDots[7], *lblNews;
+static bool newsShown = false;
 static lv_obj_t *info, *lblInfo;
 static lv_obj_t *msgTitle, *msgLine, *msgQr, *msgDots[11];
 static lv_timer_t *msgTimer;
@@ -173,7 +189,7 @@ static void buildMsg() {
 
   msgQr = lv_qrcode_create(scrMsg);
   lv_qrcode_set_size(msgQr, 136);
-  lv_qrcode_set_dark_color(msgQr, lv_color_hex(0x0E0E0F));
+  lv_qrcode_set_dark_color(msgQr, C_BG);
   lv_qrcode_set_light_color(msgQr, C_TX);
   lv_obj_set_pos(msgQr, 18, 18);
   lv_obj_set_style_border_color(msgQr, C_TX, 0);
@@ -502,6 +518,12 @@ static void buildMain() {
     lv_obj_set_style_bg_opa(idleDots[k], k < 4 ? 90 + k * 40 : 255, 0);
     lv_obj_set_pos(idleDots[k], 402 + k * 16, 140);
   }
+  // news headlines gliding along the bottom (Settings: News)
+  lblNews = mkLabel(boxIdle, &tf_font_small, C_DIM);
+  lv_obj_set_pos(lblNews, 20, 144);
+  lv_obj_set_size(lblNews, 600, lv_font_get_line_height(&tf_font_small));
+  lv_label_set_long_mode(lblNews, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+  lv_obj_add_flag(lblNews, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(boxPlay, LV_OBJ_FLAG_HIDDEN);
 
   buildVu();
@@ -755,6 +777,32 @@ bool localNow(struct tm &t) {
   return true;
 }
 
+// Headlines along the bottom of the clock screen; the clock and its side column move
+// up a little to make room.
+static void updateNews() {
+  static uint32_t rev = 0xFFFFFFFF;
+  String text; uint32_t r;
+  if (!newsTake(text, r) || r == rev) return;
+  rev = r;
+  bool on = text.length() > 0;
+  if (on) {
+    // one loop of the circular scroll at ~55 px/s (monospaced: width = chars x advance)
+    uint32_t chars = 0;
+    for (const char *p = text.c_str(); *p; p++) if ((*p & 0xC0) != 0x80) chars++;
+    uint32_t px = (chars + 3) * lv_font_get_glyph_width(&tf_font_small, 'M', 0);
+    lv_obj_set_style_anim_duration(lblNews, max<uint32_t>(px * 1000 / 55, 500), 0);
+    lv_label_set_text(lblNews, text.c_str());
+  }
+  if (on == newsShown) return;
+  newsShown = on;
+  showObj(lblNews, on);
+  int up = on ? 8 : 0;
+  lv_obj_set_y(lblClock, 40 - up);
+  lv_obj_set_y(lblDate, 50 - up);
+  lv_obj_set_y(lblIdle, 84 - up);
+  for (int k = 0; k < 7; k++) lv_obj_set_y(idleDots[k], 140 - up - (on ? 6 : 0));
+}
+
 static void updateClock() {
   if (playMode) return;
   static int lastMin = -1;
@@ -879,10 +927,39 @@ void uiLoop() {
   updateBattery();
   updateProgress();
   updateClock();
+  updateNews();
   ctrlUpdate();
 }
 
+// OLED mode changed on the web page: every colour already set on the screens moves
+// to the same role in the new palette; what is drawn per frame picks it up by itself.
+static void recolor(lv_obj_t *o, const lv_color_t *from) {
+  static const lv_style_prop_t props[] = {LV_STYLE_TEXT_COLOR, LV_STYLE_BG_COLOR, LV_STYLE_BORDER_COLOR, LV_STYLE_SHADOW_COLOR};
+  for (lv_style_prop_t p : props) {
+    lv_style_value_t v;
+    if (lv_obj_get_local_style_prop(o, p, &v, 0) != LV_STYLE_RES_FOUND) continue;
+    for (int i = 0; i < 5; i++)
+      if (lv_color_eq(v.color, from[i])) { v.color = pal[i]; lv_obj_set_local_style_prop(o, p, v, 0); break; }
+  }
+  uint32_t n = lv_obj_get_child_count(o);
+  for (uint32_t i = 0; i < n; i++) recolor(lv_obj_get_child(o, i), from);
+}
+
+void uiApplyTheme() {
+  if (cfg.oled == palNow) return;
+  lv_color_t old[5];
+  for (int i = 0; i < 5; i++) old[i] = pal[i];
+  palSet(cfg.oled);
+  recolor(scrMain, old);
+  recolor(scrMsg, old);
+  lv_qrcode_set_light_color(msgQr, C_TX);
+  lv_qrcode_set_dark_color(msgQr, C_BG);
+  curRev = 0xFFFFFFFF;            // redraw what is set per update (dots, battery)
+  liftIdx = -1;
+}
+
 void uiInit() {
+  palSet(cfg.oled);
   lv_display_t *d = lv_display_get_default();
   lv_obj_set_style_bg_color(lv_screen_active(), C_BG, 0);
   (void)d;

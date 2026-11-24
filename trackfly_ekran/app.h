@@ -22,7 +22,11 @@ struct Settings {
   uint8_t sleepMin = 5;             // ...after this many idle minutes
   uint8_t speed  = 1;               // text scroll: 0 slow, 1 normal, 2 fast
   uint16_t show  = 0xFFFF;          // SHOW_* bits: what the screen shows
+  bool newsOn    = false;           // headlines along the bottom of the clock screen
+  String newsUrl = "";              // RSS / Atom feed, read by Track Fly (/news)
+  uint8_t newsN  = 10;              // how many headlines
   bool vu        = false;           // the dot row is a VU meter (microphone) while music plays
+  uint8_t oled   = 0;               // OLED mode: 0 off (Track Fly colours), 1 green, 2 amber, 3 white
 };
 
 #define SHOW_ALBUM   0x01   // album after the artist
@@ -95,7 +99,10 @@ struct Target { String label, source, zone; };
 struct CtrlMsg { char action[12]; int value; };   // one queued /control request
 int  feedTargets(Target *out, int max);
 void feedControl(const char *action, int value = -1);   // queued, sent by the feed task
-bool feedTakeDiscovered(String &base);                   // new Track Fly address found on the LAN
+bool feedTakeDiscovered(String &base);
+bool newsTake(String &text, uint32_t &rev);   // headlines as one line; rev changes when they do
+String newsStatus();                          // for the web page
+void newsRefresh();                           // read the feed again now (settings saved)                   // new Track Fly address found on the LAN
 
 // ---------- vu.ino ----------
 void vuBegin();
@@ -113,6 +120,7 @@ void uiShowMain();
 void uiToast(const String &s, uint32_t ms = 1800);
 void uiShowInfo();
 void uiApplySettings();
+void uiApplyTheme();             // OLED mode colours (cfg.oled)
 bool localNow(struct tm &t);     // false until NTP has set the clock
 
 // ---------- settings (trackfly_ekran.ino) ----------
