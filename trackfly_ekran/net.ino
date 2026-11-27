@@ -1,5 +1,6 @@
 // WiFi (setup portal + home network), web UI, firmware update, mDNS, clock.
 #include <esp_wifi.h>
+#include <nvs_flash.h>
 #include "web_html.h"
 
 extern Settings cfg;
@@ -287,10 +288,12 @@ static void handleForget() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
-  prefs.begin("wifi", false); prefs.clear(); prefs.end();
-  prefs.begin("tfe", false); prefs.clear(); prefs.end();
   server.send(200, "text/plain", "OK");
   delay(400);
+  // Everything, like "erase" in the browser installer: our settings, the saved network
+  // and what the WiFi driver remembers on its own (it would join the old network again).
+  WiFi.disconnect(true, true);
+  nvs_flash_erase();
   ESP.restart();
 }
 

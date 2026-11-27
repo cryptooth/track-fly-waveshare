@@ -20,9 +20,10 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.10.3"
+#define FW_VERSION "0.10.6"
 
 #include <Arduino.h>
+#include <esp_mac.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -46,7 +47,7 @@ DNSServer dnsServer;
 // Last 4 hex digits of the WiFi MAC, e.g. 10:20:ba:3d:30:68 -> "3068"
 String macSuffix() {
   uint8_t m[6];
-  WiFi.macAddress(m);
+  esp_read_mac(m, ESP_MAC_WIFI_STA);   // from eFuse: works before the radio is started
   char b[5];
   snprintf(b, sizeof b, "%02x%02x", m[4], m[5]);
   return b;
@@ -65,6 +66,13 @@ void settingsLoad() {
   if (cfg.name.startsWith("trackfly-") && cfg.name.length() == 13) {
     oldAuto = true;
     for (int i = 9; i < 13; i++) if (!isxdigit(cfg.name[i])) oldAuto = false;
+  }
+  // 0.10.4/0.10.5 read the MAC before WiFi was up and made up the 4 digits: an automatic
+  // name that is not this board's own goes back to the right one.
+  if (cfg.name.startsWith("track-fly-") && cfg.name.length() == 14 && cfg.name != def) {
+    bool hex = true;
+    for (int i = 10; i < 14; i++) if (!isxdigit(cfg.name[i])) hex = false;
+    if (hex) oldAuto = true;
   }
   if (oldAuto) cfg.name = def;
   cfg.webPass = prefs.getString("wpass", cfg.webPass);
@@ -138,15 +146,29 @@ void setup() {
   sleepWake = wake == ESP_SLEEP_WAKEUP_TIMER || wake == ESP_SLEEP_WAKEUP_EXT1;
   Serial.printf("\nTrack Fly display v%s, reset reason %d%s\n", FW_VERSION, (int)esp_reset_reason(),
                 quietWake ? ", timer wake" : "");
-  WiFi.persistent(false);   // the WiFi driver must not write flash while the display runs
-  WiFi.mode(WIFI_STA);   // bring the radio up before the display is busy
   i2c_master_Init();
+  i2c_set_power_pin(true);   // hold the power on first: the board's switch can drop it
+                             // while the radio or the panel draw their first big current
   settingsLoad();
   hwInit();        // power latch, display, LVGL, touch, backlight, buttons, battery
   uiInit();
   // Waking from deep sleep is a restart for the chip, but not for the person holding
   // it: go straight to the clock (the time survives the sleep) and connect quietly.
-  if (sleepWake) uiShowMain(); else uiShowMessage("Starting", "v" FW_VERSION);
+  // The start screen names why the chip last restarted: a board that keeps restarting
+  // (power too weak for the radio, a crash) says so on its own screen, no cable needed.
+  if (sleepWake) uiShowMain();
+  else {
+    static const char *const WHY[] = {"?", "power on", "external pin", "software", "crash",
+      "interrupt watchdog", "task watchdog", "watchdog", "deep sleep", "BROWNOUT: power too weak", "SDIO", "USB", "JTAG", "efuse",
+      "POWER GLITCH", "CPU lockup"};
+    int r = (int)esp_reset_reason();
+    String line = String("v" FW_VERSION "  \xC2\xB7  last restart: ") + (r >= 0 && r < 16 ? WHY[r] : String(r).c_str());
+    uiShowMessage("Starting", line.c_str());
+    lv_timer_handler(); lv_refr_now(NULL);   // on screen before the radio starts
+    delay(1200);
+  }
+  WiFi.persistent(false);   // the WiFi driver must not write flash while the display runs
+  WiFi.mode(WIFI_STA);
   vuBegin();       // microphone task, idle until the VU meter is on screen
   feedBegin();     // background task, waits for WiFi
   netBegin();      // connects or opens the setup portal
