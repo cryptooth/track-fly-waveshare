@@ -48,7 +48,12 @@ static lv_obj_t *lblTop, *batDots[5], *lblBat;
 static lv_obj_t *boxPlay, *lblTitle, *lblSub, *dots[DOTS], *dotLift, *lblTime;
 static lv_obj_t *boxIdle, *lblClock, *lblDate, *lblIdle, *idleDots[7], *lblNews;
 static bool newsShown = false;
-static lv_obj_t *info, *lblInfo;
+// settings panel (uiset.ino)
+void setShow(bool on);
+void setTouch(lv_event_code_t code, uint32_t pressedAt, lv_point_t from, lv_point_t to);
+void setLoop();
+void buildSettings();
+static bool setOpen;
 static lv_obj_t *msgTitle, *msgLine, *msgQr, *msgDots[11];
 static lv_timer_t *msgTimer;
 
@@ -60,7 +65,7 @@ static uint32_t curRev = 0xFFFFFFFF;
 static int liftIdx = -1;
 static bool vuShown = false;     // spectrum VU meter on screen
 static int shownSec = -1;
-static uint32_t toastUntil = 0, infoUntil = 0;
+static uint32_t toastUntil = 0;
 static String topText;
 
 // ---------- helpers ----------
@@ -367,6 +372,11 @@ static void screenEvent(lv_event_t *e) {
     pressAt = now; pressPt = p; lastPt = p; longFired = false;
     return;
   }
+  if (setOpen) {                       // settings panel takes every touch
+    if (code == LV_EVENT_PRESSING) lastPt = p;
+    setTouch(code, pressAt, pressPt, lastPt);
+    return;
+  }
   if (code == LV_EVENT_PRESSING) {
     lastPt = p;
     // live volume while dragging along the bottom row (sent on release)
@@ -378,14 +388,13 @@ static void screenEvent(lv_event_t *e) {
     }
     return;
   }
-  if (code == LV_EVENT_LONG_PRESSED) {   // 2 s hold on the normal screen: info
-    if (!ctrlOpen && !infoUntil) { longFired = true; uiShowInfo(); }
+  if (code == LV_EVENT_LONG_PRESSED) {   // 2 s hold on the normal screen: info + settings
+    if (!ctrlOpen) { longFired = true; setShow(true); }
     return;
   }
   if (code != LV_EVENT_RELEASED) return;
   if (longFired) return;
   if (now - pressAt < CTRL_MIN_MS) return;                    // a brush, not a tap
-  if (infoUntil) { infoUntil = 0; lv_obj_add_flag(info, LV_OBJ_FLAG_HIDDEN); return; }
   if (!ctrlOpen) { ctrlShow(true); return; }
   if (pressAt - ctrlOpenedAt < CTRL_LOCK_MS) return;          // started during the lock: ignore
   ctrlUntil = now + CTRL_OPEN_MS;
@@ -529,38 +538,10 @@ static void buildMain() {
   buildVu();
   buildCtrl();
 
-  // info overlay
-  info = lv_obj_create(scrMain);
-  lv_obj_remove_style_all(info);
-  lv_obj_set_size(info, 640, 172);
-  lv_obj_set_style_bg_color(info, C_BG, 0);
-  lv_obj_set_style_bg_opa(info, LV_OPA_COVER, 0);
-  lv_obj_remove_flag(info, LV_OBJ_FLAG_CLICKABLE);
-  lblInfo = mkLabel(info, &tf_font_small, C_TX);
-  lv_obj_set_pos(lblInfo, 20, 10);
-  lv_obj_set_style_text_line_space(lblInfo, 2, 0);
-  lv_obj_t *foot = mkLabel(info, &tf_font_small, C_DIM);   // bottom line: version + hint
-  lv_label_set_text(foot, "v" FW_VERSION "   \xC2\xB7   tap to close");
-  lv_obj_align(foot, LV_ALIGN_BOTTOM_LEFT, 20, -10);
-  for (int k = 0; k < 7; k++) {   // the icon's dot row
-    lv_obj_t *d = mkDot(info, 7, k == 4 ? C_OR : C_TX);
-    if (k < 4) lv_obj_set_style_bg_opa(d, 110 + k * 40, 0);
-    lv_obj_set_pos(d, 640 - 20 - (7 - k) * 13, k == 4 ? 140 : 150);   // bottom right, next to the footer
-  }
-  lv_obj_add_flag(info, LV_OBJ_FLAG_HIDDEN);
+  buildSettings();   // info + settings, on top of everything
 }
 
-void uiShowInfo() {
-  String s;
-  s += "web      http://" + cfg.name + ".local   " + WiFi.localIP().toString() + "\n";
-  s += "wifi     " + WiFi.SSID() + "  " + String(WiFi.RSSI()) + " dBm\n";
-  s += "feed     " + feedBase() + "\n";
-  s += "follow   " + targetLabel() + "\n";
-  s += "battery  " + String(batteryVolts, 2) + " V  " + String(batteryPct) + "%" + (batteryCharging ? "  charging" : "");
-  lv_label_set_text(lblInfo, s.c_str());
-  lv_obj_remove_flag(info, LV_OBJ_FLAG_HIDDEN);
-  infoUntil = millis() + 10000;
-}
+void uiShowInfo() { setShow(true); }
 
 void uiToast(const String &s, uint32_t ms) {
   if (!mainActive) return;
@@ -901,7 +882,7 @@ static void sleepCheck() {
     if ((answered && now > 12000) || now > 25000) deepSleepNow();
     return;
   }
-  bool stay = !cfg.sleep || batteryCharging || !mainActive || playMode || ctrlOpen || infoUntil;
+  bool stay = !cfg.sleep || batteryCharging || !mainActive || playMode || ctrlOpen || setOpen;
   if (stay || !idleSince) { idleSince = now; return; }
   if (now - idleSince > (uint32_t)cfg.sleepMin * 60000UL) deepSleepNow();
 }
@@ -922,7 +903,7 @@ void uiLoop() {
     if (changed) { curRev = rev; applyNow(); }
   }
   idleSleep(!playMode && !(cfg.show & SHOW_CLOCK));
-  if (infoUntil && millis() > infoUntil) { infoUntil = 0; lv_obj_add_flag(info, LV_OBJ_FLAG_HIDDEN); }
+  setLoop();
   updateTop();
   updateBattery();
   updateProgress();

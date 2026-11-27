@@ -14,13 +14,13 @@
  *   BOOT  short: brightness step   long (3 s): WiFi setup mode
  *   PWR   short: screen on/off     long (2 s): power off (on battery)
  * Touch
- *   tap: device info     swipe left/right: next/previous source filter
+ *   tap: play controls     hold 2 s: info + settings (swipe for pages)
  *
  * Build: ./build_firmware.sh  (Arduino core esp32 3.x, OPI PSRAM, 16 MB,
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.9.5"
+#define FW_VERSION "0.10.3"
 
 #include <Arduino.h>
 #include <Preferences.h>

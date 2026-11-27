@@ -13,6 +13,7 @@ extern DNSServer dnsServer;
 enum NetMode { NET_IDLE, NET_CONNECTING, NET_STA, NET_AP };
 static NetMode netMode = NET_IDLE;
 static char apSsid[24];
+static bool apTrying = false;    // a short retry of the saved network from the setup portal
 static String savedSsid, savedPass;
 static uint32_t connectStart = 0, showMainAt = 0, lastRetry = 0;
 // The access point we were on before deep sleep: joining it directly (channel + BSSID)
@@ -69,6 +70,8 @@ static void beginConnect() {
 
 static void onConnected() {
   netMode = NET_STA;
+  apTrying = false;
+  WiFi.setAutoReconnect(true);
   dnsServer.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
@@ -90,6 +93,9 @@ static void onConnected() {
 
 void startSetupPortal(const char *why) {
   netMode = NET_AP;
+  // Stop looking for the saved network. With auto-reconnect on, the radio keeps hopping
+  // channels to find it, and the setup network then drops out or never shows on a phone.
+  WiFi.setAutoReconnect(false);
   WiFi.disconnect(false);          // drop the home network while the portal is open
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apSsid, AP_PASS);
@@ -175,6 +181,13 @@ static void handleState() {
   doc["volts"] = batteryVolts;
   doc["charging"] = batteryCharging;
   doc["usb"] = usbPower;
+  // diagnostics: memory left for WiFi + Bluetooth, why it last restarted
+  doc["uptime"] = millis() / 1000;
+  doc["reset"] = (int)esp_reset_reason();
+  doc["heapInt"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  doc["heapIntMax"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  doc["heapIntMin"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+  doc["ble"] = bleActive();
   doc["feed"] = feedBase();
   doc["zone"] = cfg.zone;
   doc["source"] = cfg.source;
@@ -233,6 +246,9 @@ static void handleSettings() {
   if (server.hasArg("nightFrom")) cfg.nightFrom = constrain(server.arg("nightFrom").toInt(), 0, 1439);
   if (server.hasArg("nightTo"))   cfg.nightTo = constrain(server.arg("nightTo").toInt(), 0, 1439);
   if (server.hasArg("bltest")) { backlightTest(); server.send(200, "text/plain", "OK"); return; }
+  if (server.hasArg("portal")) {   // open the setup portal like BOOT held 3 s (keeps the saved network)
+    server.send(200, "text/plain", "OK"); delay(200); startSetupPortal("Setup mode"); return;
+  }
   if (server.hasArg("sleep"))     cfg.sleep = server.arg("sleep") == "1";
   if (server.hasArg("sleepMin"))  cfg.sleepMin = constrain(server.arg("sleepMin").toInt(), 1, 120);
   if (server.hasArg("vu"))        cfg.vu = server.arg("vu") == "1";
@@ -383,12 +399,18 @@ void netLoop() {
     case NET_AP:
       dnsServer.processNextRequest();
       // Saved network may come back (router restart): retry while nobody uses the portal.
+      // One short try every 3 minutes, then the radio goes back to the setup channel.
       if (savedSsid.length() && millis() - lastRetry > 180000) {
         lastRetry = millis();
         if (WiFi.softAPgetStationNum() == 0) {
           WiFi.begin(savedSsid.c_str(), savedPass.c_str());
           connectStart = millis();
+          apTrying = true;
         }
+      }
+      if (apTrying && WiFi.status() != WL_CONNECTED && millis() - connectStart > 12000) {
+        apTrying = false;
+        WiFi.disconnect(false);
       }
       if (savedSsid.length() && WiFi.status() == WL_CONNECTED) onConnected();
       break;
