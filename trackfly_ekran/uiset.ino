@@ -14,7 +14,7 @@
 // Feed address, name, password, news address, time zone, firmware and reset stay on
 // the web page: they need a keyboard or are too easy to hit by accident.
 
-#define SET_PAGES    4
+#define SET_PAGES    5
 #define SET_IDLE_MS  30000
 #define SET_ROW_Y    42       // first row
 #define SET_ROW_H    27
@@ -24,7 +24,7 @@
 
 enum SetAct : uint8_t {
   SA_BRIGHT, SA_OLED, SA_SPEED, SA_ROT, SA_SHOW, SA_VU, SA_NEWS,
-  SA_NIGHT, SA_NFROM, SA_NTO, SA_NMODE, SA_SLEEP
+  SA_NIGHT, SA_NFROM, SA_NTO, SA_NMODE, SA_SLEEP, SA_BATSTYLE
 };
 struct SetHit { int16_t x, y, w, h; uint8_t act; int16_t val; };
 
@@ -36,7 +36,7 @@ static bool setDirty = false;
 static SetHit setHits[24];
 static int setHitN = 0;
 
-static const char *const SET_NAMES[SET_PAGES] = {"INFO", "DISPLAY", "SHOW", "NIGHT  \xC2\xB7  POWER"};
+static const char *const SET_NAMES[SET_PAGES] = {"INFO", "DISPLAY", "SHOW  \xC2\xB7  TRACK", "SHOW  \xC2\xB7  SCREEN", "NIGHT  \xC2\xB7  POWER"};
 
 static void setAddHit(int x, int y, int w, int h, uint8_t act, int val) {
   if (setHitN < (int)(sizeof setHits / sizeof setHits[0])) setHits[setHitN++] = SetHit{(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, act, (int16_t)val};
@@ -125,16 +125,21 @@ static void setBuild() {
     setRow(2, "SCROLL", OPT_SP, 3, cfg.speed, SA_SPEED);
     setRow(3, "TURN", OPT_RO, 3, cfg.rotate == 2 ? 0 : cfg.rotate == 0 ? 1 : 2, SA_ROT, OPT_ROV);
   } else if (setPg == 2) {
+    // top line (each part on its own), then the track
     setToggle(0, 0, "SOURCE", cfg.show & SHOW_SOURCE, SA_SHOW, SHOW_SOURCE);
-    setToggle(1, 0, "POSITION", cfg.show & SHOW_POS, SA_SHOW, SHOW_POS);
-    setToggle(2, 0, "ALBUM", cfg.show & SHOW_ALBUM, SA_SHOW, SHOW_ALBUM);
-    setToggle(0, 1, "PROGRESS", cfg.show & SHOW_DOTS, SA_SHOW, SHOW_DOTS);
-    setToggle(1, 1, "TIME", cfg.show & SHOW_TIME, SA_SHOW, SHOW_TIME);
-    setToggle(2, 1, "BATTERY", cfg.show & SHOW_BATTERY, SA_SHOW, SHOW_BATTERY);
-    setToggle(0, 2, "CLOCK", cfg.show & SHOW_CLOCK, SA_SHOW, SHOW_CLOCK);
-    setToggle(1, 2, "VU METER", cfg.vu, SA_VU, 0);
+    setToggle(1, 0, "ZONE", cfg.show & SHOW_ZONE, SA_SHOW, SHOW_ZONE);
+    setToggle(2, 0, "POSITION", cfg.show & SHOW_POS, SA_SHOW, SHOW_POS);
+    setToggle(0, 1, "ALBUM", cfg.show & SHOW_ALBUM, SA_SHOW, SHOW_ALBUM);
+    setToggle(1, 1, "PROGRESS", cfg.show & SHOW_DOTS, SA_SHOW, SHOW_DOTS);
+    setToggle(2, 1, "TIME", cfg.show & SHOW_TIME, SA_SHOW, SHOW_TIME);
+    setToggle(0, 2, "VU METER", cfg.vu, SA_VU, 0);
+  } else if (setPg == 3) {
+    static const char *const OPT_BS[] = {"DOTS", "PERCENT"};
+    setToggle(0, 0, "BATTERY", cfg.show & SHOW_BATTERY, SA_SHOW, SHOW_BATTERY);
+    setToggle(1, 0, "CLOCK", cfg.show & SHOW_CLOCK, SA_SHOW, SHOW_CLOCK);
     bool feed = cfg.newsUrl.length();
-    setToggle(2, 2, feed ? "NEWS" : "NEWS: SET ON WEB", cfg.newsOn && feed, SA_NEWS, 0, feed);
+    setToggle(2, 0, feed ? "NEWS" : "NEWS: SET ON WEB", cfg.newsOn && feed, SA_NEWS, 0, feed);
+    setRow(3, "BATTERY AS", OPT_BS, 2, cfg.batStyle, SA_BATSTYLE);
   } else {
     static const char *const OPT_OF[] = {"OFF", "ON"};
     static const char *const OPT_NM[] = {"DIM", "DARK"};
@@ -208,6 +213,7 @@ static void setDo(uint8_t act, int val) {
     case SA_NFROM:  cfg.nightFrom = (cfg.nightFrom / 30 * 30 + val * 30 + 1440) % 1440; break;
     case SA_NTO:    cfg.nightTo = (cfg.nightTo / 30 * 30 + val * 30 + 1440) % 1440; break;
     case SA_NMODE:  cfg.nightMode = val; break;
+    case SA_BATSTYLE: cfg.batStyle = val; uiApplySettings(); break;
     case SA_SLEEP:
       cfg.sleep = val > 0;
       if (val > 0) cfg.sleepMin = val;

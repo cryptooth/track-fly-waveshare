@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.10.7"
+#define FW_VERSION "0.11.0"
 
 #include <Arduino.h>
 #include <esp_mac.h>
@@ -94,6 +94,7 @@ void settingsLoad() {
   cfg.newsN   = constrain(prefs.getUChar("newsn", cfg.newsN), 1, 30);
   cfg.vu      = prefs.getBool("vu", cfg.vu);
   cfg.oled    = min<uint8_t>(prefs.getUChar("oled", cfg.oled), 3);
+  cfg.batStyle = min<uint8_t>(prefs.getUChar("batst", cfg.batStyle), 1);
   prefs.end();
   if (cfg.bright > 3) cfg.bright = 3;
 }
@@ -121,6 +122,7 @@ void settingsSave() {
   prefs.putUChar("newsn", cfg.newsN);
   prefs.putBool("vu", cfg.vu);
   prefs.putUChar("oled", cfg.oled);
+  prefs.putUChar("batst", cfg.batStyle);
   prefs.end();
 }
 
@@ -159,10 +161,10 @@ void setup() {
   if (sleepWake) uiShowMain();
   else {
     static const char *const WHY[] = {"?", "power on", "external pin", "software", "crash",
-      "interrupt watchdog", "task watchdog", "watchdog", "deep sleep", "BROWNOUT: power too weak", "SDIO", "USB", "JTAG", "efuse",
-      "POWER GLITCH", "CPU lockup"};
+      "int. watchdog", "task watchdog", "watchdog", "deep sleep", "LOW POWER", "SDIO", "USB", "JTAG", "efuse",
+      "power glitch", "CPU lockup"};
     int r = (int)esp_reset_reason();
-    String line = String("v" FW_VERSION "  \xC2\xB7  last restart: ") + (r >= 0 && r < 16 ? WHY[r] : String(r).c_str());
+    String line = String("v" FW_VERSION "\nrestart: ") + (r >= 0 && r < 16 ? WHY[r] : String(r).c_str());
     uiShowMessage("Starting", line.c_str());
     lv_timer_handler(); lv_refr_now(NULL);   // on screen before the radio starts
     delay(1200);

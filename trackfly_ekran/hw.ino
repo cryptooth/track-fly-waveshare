@@ -198,10 +198,22 @@ void batteryUpdate() {
   static float ref = 0; static uint32_t refAt = 0; static bool rising = false;
   if (!refAt) { ref = filt; refAt = millis(); }
   else if (millis() - refAt > 180000) { rising = filt - ref > 0.015f; ref = filt; refAt = millis(); }
+  // Plugging a charger in lifts the reading at once (it reads the charger, not the cell),
+  // pulling it out drops it: a step of 60 mV within ~8 s either way. That marks a wall
+  // charger too, which the USB host check cannot see.
+  static float fast = 0, hist[8]; static int hi = 0; static bool stepPower = false;
+  fast = (fast == 0) ? v : fast * 0.5f + v * 0.5f;
+  if (hi == 0 && hist[0] == 0) for (int i = 0; i < 8; i++) hist[i] = fast;
+  float lo8 = hist[0], hi8 = hist[0];
+  for (int i = 1; i < 8; i++) { lo8 = min(lo8, hist[i]); hi8 = max(hi8, hist[i]); }
+  if (fast - lo8 > 0.06f) { stepPower = true; rising = true; }
+  if (hi8 - fast > 0.06f) { stepPower = false; rising = false; ref = filt; refAt = millis(); }
+  hist[hi] = fast; hi = (hi + 1) % 8;
   usbPower = HWCDC::isPlugged();
-  batteryCharging = usbPower || rising;
+  batteryCharging = usbPower || stepPower || rising;
   int p = lipoPct(filt);
-  if (batteryPct < 0 || abs(p - batteryPct) >= 2) batteryPct = p;
+  // On power the reading is the charger's: keep the last real percent until it is unplugged.
+  if (batteryPct < 0 || (!batteryCharging && abs(p - batteryPct) >= 2)) batteryPct = p;
 }
 
 // ---------------- Buttons ----------------

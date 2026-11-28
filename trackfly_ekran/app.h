@@ -27,15 +27,18 @@ struct Settings {
   uint8_t newsN  = 10;              // how many headlines
   bool vu        = false;           // the dot row is a VU meter (microphone) while music plays
   uint8_t oled   = 0;               // OLED mode: 0 off (Track Fly colours), 1 green, 2 amber, 3 white
+  uint8_t batStyle = 0;             // battery in the top right: 0 five dots, 1 percent
 };
 
 #define SHOW_ALBUM   0x01   // album after the artist
-#define SHOW_SOURCE  0x02   // source / zone line at the top
+#define SHOW_SOURCE  0x02   // source name in the top line
 #define SHOW_DOTS    0x04   // dot progress row
 #define SHOW_TIME    0x08   // elapsed / total time
 #define SHOW_BATTERY 0x10   // battery dots + percent
 #define SHOW_CLOCK   0x20   // clock when idle; off = screen goes dark when nothing plays
 #define SHOW_POS     0x40   // place on the album / in the playlist, in the top line
+#define SHOW_ZONE    0x80   // Roon zone in the top line
+#define SHOW_TOPLINE (SHOW_SOURCE | SHOW_ZONE | SHOW_POS)
 
 
 // ---------- One reading of the /now feed ----------

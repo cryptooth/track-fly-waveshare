@@ -36,7 +36,8 @@ static void palSet(uint8_t m) {
   for (int i = 0; i < 5; i++) pal[i] = lv_color_hex(PALETTES[m][i]);
 }
 
-#define DOTS      38
+#define DOTS      38      // progress dots next to the time
+#define DOTS_MAX  51      // ...and across the whole width when the time is off
 #define DOT_PITCH 12
 #define DOT_D     6
 #define DOT_X0    20
@@ -45,7 +46,7 @@ static void palSet(uint8_t m) {
 // ---- objects ----
 static lv_obj_t *scrMain, *scrMsg;
 static lv_obj_t *lblTop, *batDots[5], *lblBat;
-static lv_obj_t *boxPlay, *lblTitle, *lblSub, *dots[DOTS], *dotLift, *lblTime;
+static lv_obj_t *boxPlay, *lblTitle, *lblSub, *dots[DOTS_MAX], *dotLift, *lblTime;
 static lv_obj_t *boxIdle, *lblClock, *lblDate, *lblIdle, *idleDots[7], *lblNews;
 static bool newsShown = false;
 // settings panel (uiset.ino)
@@ -63,6 +64,7 @@ static bool playMode = false;
 static NowPlaying cur;
 static uint32_t curRev = 0xFFFFFFFF;
 static int liftIdx = -1;
+static int dotsN = DOTS;         // progress dots in use (DOTS, or DOTS_MAX without the time)
 static bool vuShown = false;     // spectrum VU meter on screen
 static int shownSec = -1;
 static uint32_t toastUntil = 0;
@@ -246,6 +248,9 @@ void uiShowMessage(const char *title, const char *line, const char *qr) {
 #define CTRL_LOCK_MS  500
 #define CTRL_OPEN_MS  6000
 #define CTRL_MIN_MS   80      // shorter touches are noise
+#define TAP_MAX_MS    450     // longer than this is a hold, never a tap
+#define HOLD_MS       1500    // hold this long for info + settings
+#define HOLD_SLOP     40      // px the finger may wander while holding
 #define CTRL_TOP_Y    46
 #define CTRL_VOL_Y    118
 #define VOL_DOTS      38
@@ -379,6 +384,12 @@ static void screenEvent(lv_event_t *e) {
   }
   if (code == LV_EVENT_PRESSING) {
     lastPt = p;
+    // Hold ~1.5 s on the normal screen: info + settings. Our own timer instead of LVGL's
+    // long press, so a finger that wobbles a little still counts as holding.
+    if (!ctrlOpen && !longFired && now - pressAt >= HOLD_MS &&
+        abs(p.x - pressPt.x) < HOLD_SLOP && abs(p.y - pressPt.y) < HOLD_SLOP) {
+      longFired = true; setShow(true); return;
+    }
     // live volume while dragging along the bottom row (sent on release)
     if (ctrlOpen && pressAt - ctrlOpenedAt >= CTRL_LOCK_MS && pressPt.y >= CTRL_VOL_Y && cur.volume >= 0 &&
         abs(p.x - pressPt.x) > 12) {
@@ -388,13 +399,10 @@ static void screenEvent(lv_event_t *e) {
     }
     return;
   }
-  if (code == LV_EVENT_LONG_PRESSED) {   // 2 s hold on the normal screen: info + settings
-    if (!ctrlOpen) { longFired = true; setShow(true); }
-    return;
-  }
   if (code != LV_EVENT_RELEASED) return;
   if (longFired) return;
   if (now - pressAt < CTRL_MIN_MS) return;                    // a brush, not a tap
+  if (!ctrlOpen && now - pressAt > TAP_MAX_MS) return;         // a hold let go too early: not a tap
   if (!ctrlOpen) { ctrlShow(true); return; }
   if (pressAt - ctrlOpenedAt < CTRL_LOCK_MS) return;          // started during the lock: ignore
   ctrlUntil = now + CTRL_OPEN_MS;
@@ -498,7 +506,7 @@ static void buildMain() {
   lv_obj_set_pos(lblSub, 20, 88);
   lv_obj_set_width(lblSub, 600);
   lv_label_set_long_mode(lblSub, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
-  for (int i = 0; i < DOTS; i++) {
+  for (int i = 0; i < DOTS_MAX; i++) {
     dots[i] = mkDot(boxPlay, DOT_D, C_SLOT);
     lv_obj_set_pos(dots[i], DOT_X0 + i * DOT_PITCH, DOT_Y - DOT_D / 2);
   }
@@ -580,7 +588,7 @@ static void updateTop() {
     if (millis() < toastUntil) return;
     toastUntil = 0;
     lv_obj_set_style_text_color(lblTop, C_DIM, 0);
-    showObj(lblTop, cfg.show & SHOW_SOURCE);
+    showObj(lblTop, cfg.show & SHOW_TOPLINE);
     topText = "";
   }
   String t;
@@ -590,8 +598,10 @@ static void updateTop() {
     if (cur.title.length() && cur.artist.length()) t += "  \xC2\xB7  " + cur.artist;
   }
   else if (playMode) {
-    t = sourceName(cur.source);
-    if (cur.zone.length()) t += "  \xC2\xB7  " + cur.zone;
+    // Source, zone and place each on their own switch; what is off takes no room.
+    auto add = [&t](const String &p) { if (p.length()) t += (t.length() ? "  \xC2\xB7  " : "") + p; };
+    if (cfg.show & SHOW_SOURCE) add(sourceName(cur.source));
+    if (cfg.show & SHOW_ZONE) add(cur.zone);
     if (cfg.show & SHOW_POS) {
       // Playlist place beats album place; Roon only knows what is left in the queue.
       String pos;
@@ -604,25 +614,48 @@ static void updateTop() {
       } else if (cur.queueRemaining > 0) {
         pos = String(cur.queueRemaining) + (cur.queueRemaining == 1 ? " track left" : " tracks left");
       }
-      if (pos.length()) t += "  \xC2\xB7  " + pos;
+      add(pos);
     }
-    if (cur.state == "paused") t += "  \xC2\xB7  paused";
-  } else if (cfg.zone.length() || cfg.source.length()) t = targetLabel();   // the chosen source/zone
+    if (cur.state == "paused") add("paused");
+  } else if (cfg.zone.length() && (cfg.show & SHOW_ZONE)) t = (cfg.show & SHOW_SOURCE) ? targetLabel() : cfg.zone;
+  else if (cfg.source.length() && (cfg.show & SHOW_SOURCE)) t = targetLabel();   // the chosen source
   t = upper(t);
   if (t != topText) { topText = t; lv_label_set_text(lblTop, t.c_str()); }
 }
 
-static void updateBattery() {
-  static int shown = -2; static bool chg = false;
-  if (batteryPct == shown && batteryCharging == chg) return;
-  shown = batteryPct; chg = batteryCharging;
-  int lit = batteryPct < 0 ? 0 : (batteryPct + 19) / 20;   // 1..5
+// Battery in the top right: five dots or a percentage (Settings). On power the reading is
+// the charger's voltage, not the cell's, so no number then: the dots fill up in orange one
+// after the other, or the label says CHARGING.
+static void batLayout() {
+  bool on = cfg.show & SHOW_BATTERY, pct = cfg.batStyle == 1;
+  showObj(lblBat, on && pct);
   for (int i = 0; i < 5; i++) {
-    lv_color_t c = i < lit ? (chg ? C_OR : C_TX) : C_SLOT;   // orange dots = charging
-    lv_obj_set_style_bg_color(batDots[i], c, 0);
+    showObj(batDots[i], on && !pct);
+    lv_obj_set_pos(batDots[i], 640 - 20 - 5 - (4 - i) * 9, 17);   // right-aligned with the edge
   }
+  lv_obj_set_width(lblBat, 110);
+  lv_obj_set_pos(lblBat, 640 - 20 - 110, 10);
+}
+
+static void updateBattery() {
+  static int shown = -2; static bool chg = false; static int step = 0; static uint32_t stepAt = 0;
+  bool c = batteryCharging;
+  if (c) {
+    if (millis() - stepAt < 450 && chg) return;
+    stepAt = millis();
+    step = (step + 1) % 6;                    // 0..5 dots lit, then again
+    for (int i = 0; i < 5; i++) lv_obj_set_style_bg_color(batDots[i], i < step ? C_OR : C_SLOT, 0);
+    if (!chg) { lv_label_set_text(lblBat, "CHARGING"); lv_obj_set_style_text_color(lblBat, C_OR, 0); }
+    chg = true; shown = -2;
+    return;
+  }
+  if (batteryPct == shown && !chg) return;
+  shown = batteryPct; chg = false;
+  int lit = batteryPct < 0 ? 0 : (batteryPct + 19) / 20;   // 1..5
+  for (int i = 0; i < 5; i++) lv_obj_set_style_bg_color(batDots[i], i < lit ? (batteryPct <= 15 ? C_OR : C_TX) : C_SLOT, 0);
   lv_label_set_text(lblBat, (String(max(batteryPct, 0)) + "%").c_str());
-  lv_obj_set_style_text_color(lblBat, batteryPct <= 15 && !chg ? C_OR : C_DIM, 0);
+  lv_obj_set_style_text_color(lblBat, batteryPct <= 15 ? C_OR : C_DIM, 0);
+  lv_obj_set_style_text_align(lblBat, LV_TEXT_ALIGN_RIGHT, 0);
 }
 
 // ---------- spectrum VU meter (full screen) ----------
@@ -723,8 +756,8 @@ static void updateProgress() {
   bool live = cur.duration <= 0;
   if (!live && pos > cur.duration) pos = cur.duration;
   int sec = (int)pos;
-  int idx = live ? DOTS - 1 : (int)lroundf(pos / cur.duration * (DOTS - 1));
-  idx = constrain(idx, 0, DOTS - 1);
+  int idx = live ? dotsN - 1 : (int)lroundf(pos / cur.duration * (dotsN - 1));
+  idx = constrain(idx, 0, dotsN - 1);
 
   if (sec != shownSec) {
     shownSec = sec;
@@ -733,7 +766,7 @@ static void updateProgress() {
   }
   if (idx != liftIdx) {
     liftIdx = idx;
-    for (int i = 0; i < DOTS; i++) {
+    for (int i = 0; i < dotsN; i++) {
       // played part bright, rest dim; the slot under the lifted dot stays empty
       lv_color_t c = (!live && i < idx) ? C_TX : C_SLOT;
       lv_obj_set_style_bg_color(dots[i], c, 0);
@@ -842,12 +875,13 @@ void uiApplySettings() {
   lv_label_set_text(lblSub, s.c_str());
 
   bool dotsOn = cfg.show & SHOW_DOTS, tm = cfg.show & SHOW_TIME;
-  for (int i = 0; i < DOTS; i++) showObj(dots[i], dotsOn);
+  dotsN = tm ? DOTS : DOTS_MAX;      // without the time the row runs to the right edge
+  for (int i = 0; i < DOTS_MAX; i++) showObj(dots[i], dotsOn && i < dotsN);
+  liftIdx = -1;
   showObj(dotLift, dotsOn);
   showObj(lblTime, tm);
-  showObj(lblTop, cfg.show & SHOW_SOURCE);
-  showObj(lblBat, cfg.show & SHOW_BATTERY);
-  for (int i = 0; i < 5; i++) showObj(batDots[i], cfg.show & SHOW_BATTERY);
+  showObj(lblTop, cfg.show & SHOW_TOPLINE);
+  batLayout();
   // Without the bottom row the two text lines move down to sit centred.
   bool bottom = dotsOn || tm;
   lv_obj_set_y(lblTitle, bottom ? 34 : 48);
