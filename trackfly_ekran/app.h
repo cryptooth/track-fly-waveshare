@@ -20,7 +20,7 @@ struct Settings {
   uint8_t nightMode  = 0;           // 0 dim to 10%, 1 dark (a touch lights it)
   bool sleep     = true;            // deep sleep on battery when nothing plays
   uint8_t sleepMin = 5;             // ...after this many idle minutes
-  uint8_t speed  = 1;               // text scroll: 0 slow, 1 normal, 2 fast
+  uint8_t speed  = 1;               // text scroll: 0 slow, 1 normal, 2 fast, 3 off (glide once, then …)
   uint16_t show  = 0xFFFF;          // SHOW_* bits: what the screen shows
   bool newsOn    = false;           // headlines along the bottom of the clock screen
   String newsUrl = "";              // RSS / Atom feed, read by Track Fly (/news)

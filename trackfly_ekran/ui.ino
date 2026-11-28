@@ -502,10 +502,12 @@ static void buildMain() {
   lv_obj_set_pos(lblTitle, 20, 34);
   lv_obj_set_width(lblTitle, 600);
   lv_label_set_long_mode(lblTitle, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+  lv_obj_set_height(lblTitle, lv_font_get_line_height(&tf_font_title));   // one line, also with "…"
   lblSub = mkLabel(boxPlay, &tf_font_meta, C_DIM);
   lv_obj_set_pos(lblSub, 20, 88);
   lv_obj_set_width(lblSub, 600);
   lv_label_set_long_mode(lblSub, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+  lv_obj_set_height(lblSub, lv_font_get_line_height(&tf_font_meta));
   for (int i = 0; i < DOTS_MAX; i++) {
     dots[i] = mkDot(boxPlay, DOT_D, C_SLOT);
     lv_obj_set_pos(dots[i], DOT_X0 + i * DOT_PITCH, DOT_Y - DOT_D / 2);
@@ -620,7 +622,7 @@ static void updateTop() {
   } else if (cfg.zone.length() && (cfg.show & SHOW_ZONE)) t = (cfg.show & SHOW_SOURCE) ? targetLabel() : cfg.zone;
   else if (cfg.source.length() && (cfg.show & SHOW_SOURCE)) t = targetLabel();   // the chosen source
   t = upper(t);
-  if (t != topText) { topText = t; lv_label_set_text(lblTop, t.c_str()); }
+  if (t != topText) { topText = t; scrollText(lblTop, t.c_str()); }
 }
 
 // Battery in the top right: five dots or a percentage (Settings). On power the reading is
@@ -855,24 +857,45 @@ static uint32_t scrollMs(lv_obj_t *l, const char *txt) {
   uint32_t chars = 0;
   for (const char *p = txt; *p; p++) if ((*p & 0xC0) != 0x80) chars++;
   uint32_t px = (chars + 3) * lv_font_get_glyph_width(f, 'M', 0);   // + LVGL's 3-space gap
-  return max<uint32_t>(px * 1000 / PX[min<int>(cfg.speed, 2)], 500);
+  return max<uint32_t>(px * 1000 / PX[cfg.speed == 3 ? 1 : min<int>(cfg.speed, 2)], 500);
+}
+
+// Scroll "Off": a text that does not fit glides once at normal speed, then stops at its
+// start and ends in "…". Each label's deadline lives here; uiLoop switches it to dots.
+static struct { lv_obj_t *l; uint32_t until; } scrollOnce[4];
+static void scrollArm(lv_obj_t *l, uint32_t ms) {
+  int k = -1;
+  for (int i = 0; i < 4; i++) if (scrollOnce[i].l == l || (k < 0 && !scrollOnce[i].l)) { k = i; if (scrollOnce[i].l == l) break; }
+  if (k < 0) return;
+  scrollOnce[k].l = l;
+  scrollOnce[k].until = cfg.speed == 3 ? millis() + ms + 200 : 0;
+}
+static void scrollTick() {
+  for (auto &o : scrollOnce)
+    if (o.until && millis() > o.until) { o.until = 0; lv_label_set_long_mode(o.l, LV_LABEL_LONG_MODE_DOTS); }
+}
+// Sets a gliding label's text: restarts the glide with the current speed.
+static void scrollText(lv_obj_t *l, const char *txt) {
+  uint32_t ms = scrollMs(l, txt);
+  lv_obj_set_style_anim_duration(l, ms, 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+  lv_label_set_text(l, txt);
+  scrollArm(l, ms);
 }
 
 static void setScroll(lv_obj_t *l, const String &s) {
   const char *old = lv_label_get_text(l);
   if (old && strcmp(old, s.c_str()) == 0) return;
-  lv_obj_set_style_anim_duration(l, scrollMs(l, s.c_str()), 0);
-  lv_label_set_text(l, s.c_str());
+  scrollText(l, s.c_str());
 }
 
 // Called after settings change (web page) and at start.
 void uiApplySettings() {
   // re-setting the text restarts the scroll with the new speed
-  String t = lv_label_get_text(lblTitle), s = lv_label_get_text(lblSub);
-  lv_obj_set_style_anim_duration(lblTitle, scrollMs(lblTitle, t.c_str()), 0);
-  lv_obj_set_style_anim_duration(lblSub, scrollMs(lblSub, s.c_str()), 0);
-  lv_label_set_text(lblTitle, t.c_str());
-  lv_label_set_text(lblSub, s.c_str());
+  String t = lv_label_get_text(lblTitle), s = lv_label_get_text(lblSub), tp = lv_label_get_text(lblTop);
+  scrollText(lblTitle, t.c_str());
+  scrollText(lblSub, s.c_str());
+  scrollText(lblTop, tp.c_str());
 
   bool dotsOn = cfg.show & SHOW_DOTS, tm = cfg.show & SHOW_TIME;
   dotsN = tm ? DOTS : DOTS_MAX;      // without the time the row runs to the right edge
@@ -938,6 +961,7 @@ void uiLoop() {
   }
   idleSleep(!playMode && !(cfg.show & SHOW_CLOCK));
   setLoop();
+  scrollTick();
   updateTop();
   updateBattery();
   updateProgress();

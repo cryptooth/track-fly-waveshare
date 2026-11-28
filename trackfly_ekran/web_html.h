@@ -155,7 +155,7 @@ const $=i=>document.getElementById(i);let BR=3,SP=1,first=true;
 const m2t=m=>('0'+(m/60|0)).slice(-2)+':'+('0'+(m%60)).slice(-2);
 const t2m=s=>{const a=(s||'0:0').split(':');return (+a[0])*60+(+a[1]);};
 const BITS=[...document.querySelectorAll('[data-bit]')];
-['Slow','Normal','Fast'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{SP=i;seg();};$('speed').appendChild(b);});
+['Slow','Normal','Fast','Off'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{SP=i;seg();};$('speed').appendChild(b);});
 const TZ=[[-28800,'UTC-8'],[-18000,'UTC-5'],[-10800,'UTC-3'],[0,'UTC+0'],[3600,'UTC+1'],[7200,'UTC+2'],[10800,'UTC+3 Türkiye'],[14400,'UTC+4'],[19800,'UTC+5:30'],[28800,'UTC+8'],[32400,'UTC+9'],[36000,'UTC+10']];
 TZ.forEach(([s,l])=>{const o=new Option(l,s);$('tz').add(o);});
 ['25%','50%','75%','100%'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{BR=i;seg();};$('bright').appendChild(b);});

@@ -117,12 +117,12 @@ static void setBuild() {
   } else if (setPg == 1) {
     static const char *const OPT_BR[] = {"25%", "50%", "75%", "100%"};
     static const char *const OPT_OL[] = {"TRACK FLY", "GREEN", "AMBER", "WHITE"};
-    static const char *const OPT_SP[] = {"SLOW", "NORMAL", "FAST"};
+    static const char *const OPT_SP[] = {"SLOW", "NORMAL", "FAST", "OFF"};
     static const char *const OPT_RO[] = {"AUTO", "NORMAL", "FLIPPED"};
     static const int OPT_ROV[] = {2, 0, 1};
     setRow(0, "BRIGHTNESS", OPT_BR, 4, cfg.bright, SA_BRIGHT);
     setRow(1, "COLOURS", OPT_OL, 4, cfg.oled, SA_OLED);
-    setRow(2, "SCROLL", OPT_SP, 3, cfg.speed, SA_SPEED);
+    setRow(2, "SCROLL", OPT_SP, 4, cfg.speed, SA_SPEED);
     setRow(3, "TURN", OPT_RO, 3, cfg.rotate == 2 ? 0 : cfg.rotate == 0 ? 1 : 2, SA_ROT, OPT_ROV);
   } else if (setPg == 2) {
     // top line (each part on its own), then the track

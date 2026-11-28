@@ -270,7 +270,7 @@ static void handleSettings() {
   if (server.hasArg("newsOn")) cfg.newsOn = server.arg("newsOn") == "1" && cfg.newsUrl.length();
   if (server.hasArg("newsN"))  cfg.newsN = constrain(server.arg("newsN").toInt(), 1, 30);
   if (server.hasArg("newsOn") || server.hasArg("newsUrl")) newsRefresh();
-  if (server.hasArg("speed")) cfg.speed = constrain(server.arg("speed").toInt(), 0, 2);
+  if (server.hasArg("speed")) cfg.speed = constrain(server.arg("speed").toInt(), 0, 3);
   if (server.hasArg("show"))  cfg.show = (uint16_t)server.arg("show").toInt();
   uiApplySettings();
   if (server.hasArg("wpass") && server.arg("wpass").length()) cfg.webPass = server.arg("wpass");
