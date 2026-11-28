@@ -302,6 +302,17 @@ static void handleFactory() {
 // Firmware upload (multipart field "fw")
 static bool fwAuth = false;
 static String fwErr;
+static uint32_t fwLastData = 0;   // last piece of an update that arrived; 0 = no update running
+static int fwShownPct = -1;
+
+// The upload stopped (Mac asleep, WiFi dropped): back to the normal screen, the running
+// version stays. Without this the screen kept "Updating" until someone pulled the power.
+static void fwGiveUp(const char *why) {
+  if (Update.isRunning()) Update.abort();
+  fwErr = why; fwLastData = 0; fwShownPct = -1;
+  uiShowMain();
+  uiToast("Update stopped, try again", 6000);
+}
 
 static void handleUpdateUpload() {
   HTTPUpload &up = server.upload();
@@ -311,6 +322,7 @@ static void handleUpdateUpload() {
     if (!fwAuth) { fwErr = "not authorized"; return; }
     uiShowMessage("Updating", "Do not switch off");
     lv_refr_now(NULL);
+    fwLastData = millis(); fwShownPct = -1;
     if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) fwErr = Update.errorString();
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (!fwAuth || fwErr.length()) return;
@@ -318,11 +330,21 @@ static void handleUpdateUpload() {
       fwErr = "not an ESP32 firmware file"; Update.abort(); return;
     }
     if (Update.write(up.buf, up.currentSize) != up.currentSize) fwErr = Update.errorString();
+    fwLastData = millis();
+    size_t total = server.clientContentLength();
+    int pct = total > 0 ? (int)((up.totalSize + up.currentSize) * 100 / total) : -1;
+    if (pct >= 0 && pct / 5 != fwShownPct / 5) {      // a step every 5 %
+      fwShownPct = pct;
+      String line = "Do not switch off  \xC2\xB7  " + String(min(pct, 100)) + "%";
+      uiShowMessage("Updating", line.c_str());
+      lv_refr_now(NULL);
+    }
   } else if (up.status == UPLOAD_FILE_END) {
     if (!fwAuth || fwErr.length()) return;
     if (!Update.end(true)) fwErr = Update.errorString();
+    fwLastData = 0;
   } else if (up.status == UPLOAD_FILE_ABORTED) {
-    Update.abort(); fwErr = "upload aborted";
+    fwGiveUp("upload aborted");
   }
 }
 
@@ -330,7 +352,7 @@ static void handleUpdateDone() {
   if (!fwAuth) { server.requestAuthentication(); return; }
   if (fwErr.length() || !Update.isFinished()) {
     server.send(500, "text/plain", fwErr.length() ? fwErr : String("incomplete"));
-    uiShowMain();
+    if (fwLastData) fwGiveUp("incomplete"); else uiShowMain();
     return;
   }
   server.send(200, "text/plain", "OK");
@@ -386,6 +408,7 @@ void netBegin() {
 
 void netLoop() {
   server.handleClient();
+  if (fwLastData && millis() - fwLastData > 20000) fwGiveUp("no data for 20 s");
   bleLoop();
   switch (netMode) {
     case NET_CONNECTING:
