@@ -7,7 +7,7 @@
 #   ./build_firmware.sh upload     build and flash over USB (auto-detects the port)
 set -e
 cd "${0:A:h}"
-FQBN="esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,LoopCore=1,EventsCore=1"
+FQBN="esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,CPUFreq=240,FlashMode=dio,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,LoopCore=1,EventsCore=1"
 VER=$(grep -m1 '#define FW_VERSION' trackfly_ekran.ino | sed -E 's/.*"(.*)".*/\1/')
 OUT=build
 # LVGL + GFX are kept outside ~/Documents: iCloud split the shared copies in
@@ -21,11 +21,14 @@ arduino-cli compile --fqbn "$FQBN" --output-dir "$OUT" \
   --library "$LIBS/lvgl" --library "$LIBS/GFX_Library_for_Arduino" .
 mkdir -p firmware
 cp "$OUT/trackfly_ekran.ino.bin" "firmware/trackfly_ekran-$VER.bin"
+# DIO / 40 MHz in the image header: some boards (XMC flash 0x20 4018 + octal PSRAM)
+# hang in the ROM with a QIO 80 MHz header and the screen shows random pixels.
+# Reported and fixed by a user with esptool --flash-mode dio --flash-freq 40m.
 # Full image for a first install over USB (bootloader + partitions + app), without the
 # 16 MB padding of Arduino's merged.bin.
 ESPTOOL=$(ls -d ~/Library/Arduino15/packages/esp32/tools/esptool_py/*/ | tail -1)esptool
 BOOTAPP=$(ls ~/Library/Arduino15/packages/esp32/hardware/esp32/*/tools/partitions/boot_app0.bin | tail -1)
-"$ESPTOOL" --chip esp32s3 merge_bin -o "firmware/trackfly_ekran-$VER-full-usb.bin" --flash_mode qio --flash_size 16MB \
+"$ESPTOOL" --chip esp32s3 merge_bin -o "firmware/trackfly_ekran-$VER-full-usb.bin" --flash_mode dio --flash_freq 40m --flash_size 16MB \
   0x0 "$OUT/trackfly_ekran.ino.bootloader.bin" 0x8000 "$OUT/trackfly_ekran.ino.partitions.bin" \
   0xe000 "$BOOTAPP" 0x10000 "$OUT/trackfly_ekran.ino.bin" > /dev/null
 echo "v$VER"

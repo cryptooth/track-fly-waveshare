@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.10.6"
+#define FW_VERSION "0.10.7"
 
 #include <Arduino.h>
 #include <esp_mac.h>
