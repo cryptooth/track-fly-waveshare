@@ -94,6 +94,7 @@ Controls go to `/control?action=playpause|next|prev|volume&value=40`. The full f
 
 ## Credits
 
+- Thanks to **Jay Vasquez**, who found why a first USB install left some boards on a screen of random pixels: the image asked for QIO 80 MHz flash. Since 0.10.7 it is DIO 40 MHz.
 - Board support (`i2c_bsp.*`, `user_config.h`) is based on Waveshare's examples for this board.
 - Microphone: Espressif's [esp_codec_dev](https://components.espressif.com/components/espressif/esp_codec_dev) (Apache 2.0) and `codec_board` (Espressif MIT), as shipped in Waveshare's audio example, in `trackfly_ekran/src/`.
 - [LVGL](https://lvgl.io) and [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) for drawing, [ArduinoJson](https://arduinojson.org) (MIT, included as a single header) for the feed.
