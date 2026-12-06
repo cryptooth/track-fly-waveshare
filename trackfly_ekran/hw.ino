@@ -98,6 +98,13 @@ void backlightApply() {
   ledcWrite(PIN_BL, map(pct, 0, 100, 255, 0));     // active low
 }
 
+// The backlight is off: the UI then draws plain black, so the panel does not hold the
+// clock for hours behind a dark backlight (an LCD keeps a ghost of a static picture).
+bool backlightDark() {
+  bool peek = millis() < peekUntil;
+  return !screenOn || (idleDark && !peek) || (nightActive && cfg.nightMode == 1 && !peek);
+}
+
 void backlightSet(bool on) {
   screenOn = on;
   backlightApply();

@@ -56,6 +56,7 @@ void setLoop();
 void buildSettings();
 static bool setOpen;
 static lv_obj_t *msgTitle, *msgLine, *msgQr, *msgDots[11];
+static lv_obj_t *blackout;       // plain black over everything while the backlight is off
 static lv_timer_t *msgTimer;
 
 // ---- state ----
@@ -433,7 +434,7 @@ static void buildCtrl() {
   lv_obj_remove_style_all(ctrl);
   lv_obj_set_size(ctrl, 640, 172);
   lv_obj_set_style_bg_color(ctrl, C_BG, 0);
-  lv_obj_set_style_bg_opa(ctrl, 235, 0);
+  lv_obj_set_style_bg_opa(ctrl, LV_OPA_COVER, 0);   // see-through let the clock show through in stripes
   lv_obj_remove_flag(ctrl, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(ctrl, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -549,6 +550,13 @@ static void buildMain() {
   buildCtrl();
 
   buildSettings();   // info + settings, on top of everything
+  blackout = lv_obj_create(scrMain);
+  lv_obj_remove_style_all(blackout);
+  lv_obj_set_size(blackout, 640, 172);
+  lv_obj_set_style_bg_color(blackout, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(blackout, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(blackout, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(blackout, LV_OBJ_FLAG_HIDDEN);
 }
 
 void uiShowInfo() { setShow(true); }
@@ -960,6 +968,7 @@ void uiLoop() {
     if (changed) { curRev = rev; applyNow(); }
   }
   idleSleep(!playMode && !(cfg.show & SHOW_CLOCK));
+  showObj(blackout, backlightDark());
   setLoop();
   scrollTick();
   updateTop();

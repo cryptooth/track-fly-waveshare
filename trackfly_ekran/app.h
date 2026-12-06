@@ -61,6 +61,7 @@ void hwInit();
 void hwApplyRotation();
 void backlightApply();
 void backlightSet(bool on);
+bool backlightDark();             // backlight off right now (the UI draws black then)
 void batteryUpdate();
 void buttonsUpdate();
 void powerOff();
