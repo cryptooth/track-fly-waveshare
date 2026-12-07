@@ -11,6 +11,7 @@ struct Settings {
   String name    = "";              // mDNS name -> http://<name>.local (default track-fly-<mac4>)
   String webPass = "";              // web UI password (user "admin"), empty = no password
   int32_t tz     = 10800;           // UTC offset in seconds (Turkey = +3)
+  String  tzp    = "";              // POSIX TZ of a region (daylight saving); empty = fixed offset tz
   uint8_t bright = 3;               // brightness step 0..3
   bool flip      = false;           // rotated 180 degrees right now (set by `rotate`)
   uint8_t rotate = 2;               // 0 normal, 1 upside down, 2 auto (motion sensor)

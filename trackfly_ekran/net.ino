@@ -47,7 +47,20 @@ static String sanitizeHost(String s) {
   return o.substring(0, 31);
 }
 
-static void applyClock() { configTime(cfg.tz, 0, "pool.ntp.org", "time.google.com"); }
+// A region's POSIX TZ string (daylight saving switches by itself), else the fixed offset.
+static void applyClock() {
+  if (cfg.tzp.length()) configTzTime(cfg.tzp.c_str(), "pool.ntp.org", "time.google.com");
+  else configTime(cfg.tz, 0, "pool.ntp.org", "time.google.com");
+}
+
+// POSIX TZ from the web page: letters, digits, <>+-,./: only, at most 64 characters.
+static String cleanTz(String p) {
+  p.trim();
+  if (p.length() > 64) return "";
+  for (size_t i = 0; i < p.length(); i++)
+    if (!isalnum((unsigned char)p[i]) && !strchr("<>+-,./:", p[i])) return "";
+  return p;
+}
 
 static void startMdns() {
   MDNS.end();
@@ -206,6 +219,7 @@ static void handleState() {
   doc["vuActive"] = vuActive();          // microphone running right now
   doc["vuLevel"] = vuLevel();
   doc["tz"] = cfg.tz;
+  doc["tzp"] = cfg.tzp;
   doc["speed"] = cfg.speed;
   doc["newsOn"] = cfg.newsOn;
   doc["newsUrl"] = cfg.newsUrl;
@@ -257,7 +271,9 @@ static void handleSettings() {
   if (server.hasArg("oled"))      { cfg.oled = constrain(server.arg("oled").toInt(), 0, 3); uiApplyTheme(); }
   if (server.hasArg("batStyle"))  cfg.batStyle = constrain(server.arg("batStyle").toInt(), 0, 1);
   if (server.hasArg("nightMode")) cfg.nightMode = constrain(server.arg("nightMode").toInt(), 0, 1);
-  if (server.hasArg("tz")) { cfg.tz = constrain(server.arg("tz").toInt(), -43200, 50400); applyClock(); }
+  if (server.hasArg("tz"))  cfg.tz = constrain(server.arg("tz").toInt(), -43200, 50400);
+  if (server.hasArg("tzp")) cfg.tzp = cleanTz(server.arg("tzp"));   // empty: the fixed offset tz
+  if (server.hasArg("tz") || server.hasArg("tzp")) applyClock();
   if (server.hasArg("name")) {
     String nm = sanitizeHost(server.arg("name"));
     if (nm != cfg.name) { cfg.name = nm; startMdns(); }

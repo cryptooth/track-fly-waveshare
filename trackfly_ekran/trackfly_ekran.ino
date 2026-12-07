@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.12.2"
+#define FW_VERSION "0.12.3"
 
 #include <Arduino.h>
 #include <esp_mac.h>
@@ -77,6 +77,7 @@ void settingsLoad() {
   if (oldAuto) cfg.name = def;
   cfg.webPass = prefs.getString("wpass", cfg.webPass);
   cfg.tz      = prefs.getInt("tz", cfg.tz);
+  cfg.tzp     = prefs.getString("tzp", cfg.tzp);
   cfg.bright  = prefs.getUChar("bright", cfg.bright);
   bool oldFlip = prefs.getBool("flip", false);              // before 0.5.0 there was only "flip"
   cfg.rotate  = prefs.getUChar("rot", oldFlip ? 1 : cfg.rotate);
@@ -107,6 +108,7 @@ void settingsSave() {
   prefs.putString("name", cfg.name);
   prefs.putString("wpass", cfg.webPass);
   prefs.putInt("tz", cfg.tz);
+  prefs.putString("tzp", cfg.tzp);
   prefs.putUChar("bright", cfg.bright);
   prefs.putUChar("rot", cfg.rotate);
   prefs.putBool("night", cfg.night);

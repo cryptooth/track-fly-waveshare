@@ -156,8 +156,32 @@ const m2t=m=>('0'+(m/60|0)).slice(-2)+':'+('0'+(m%60)).slice(-2);
 const t2m=s=>{const a=(s||'0:0').split(':');return (+a[0])*60+(+a[1]);};
 const BITS=[...document.querySelectorAll('[data-bit]')];
 ['Slow','Normal','Fast','Off'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{SP=i;seg();};$('speed').appendChild(b);});
-const TZ=[[-28800,'UTC-8'],[-18000,'UTC-5'],[-10800,'UTC-3'],[0,'UTC+0'],[3600,'UTC+1'],[7200,'UTC+2'],[10800,'UTC+3 Türkiye'],[14400,'UTC+4'],[19800,'UTC+5:30'],[28800,'UTC+8'],[32400,'UTC+9'],[36000,'UTC+10']];
-TZ.forEach(([s,l])=>{const o=new Option(l,s);$('tz').add(o);});
+// Time zone: a region (POSIX TZ, daylight saving switches by itself) or a fixed UTC offset.
+const TZR=[['Sydney, Melbourne, Canberra, Hobart','AEST-10AEDT,M10.1.0,M4.1.0/3',36000],['Brisbane','AEST-10',36000],
+ ['Adelaide','ACST-9:30ACDT,M10.1.0,M4.1.0/3',34200],['Darwin','ACST-9:30',34200],['Perth','AWST-8',28800],
+ ['Auckland, Wellington','NZST-12NZDT,M9.5.0,M4.1.0/3',43200],['Tokyo','JST-9',32400],['Seoul','KST-9',32400],
+ ['Beijing, Shanghai, Hong Kong','CST-8',28800],['Singapore','<+08>-8',28800],['India','IST-5:30',19800],
+ ['Dubai','<+04>-4',14400],['Moscow','MSK-3',10800],['Israel','IST-2IDT,M3.4.4/26,M10.5.0',7200],
+ ['Athens, Helsinki, Kyiv, Bucharest','EET-2EEST,M3.5.0/3,M10.5.0/4',7200],
+ ['Berlin, Paris, Rome, Madrid, Amsterdam','CET-1CEST,M3.5.0,M10.5.0/3',3600],['London, Dublin','GMT0BST,M3.5.0/1,M10.5.0',0],
+ ['Lisbon','WET0WEST,M3.5.0/1,M10.5.0',0],['São Paulo','<-03>3',-10800],['Newfoundland','NST3:30NDT,M3.2.0,M11.1.0',-12600],
+ ['Atlantic (Halifax)','AST4ADT,M3.2.0,M11.1.0',-14400],['US Eastern (New York, Toronto)','EST5EDT,M3.2.0,M11.1.0',-18000],
+ ['US Central (Chicago)','CST6CDT,M3.2.0,M11.1.0',-21600],['Mexico City','CST6',-21600],['US Mountain (Denver)','MST7MDT,M3.2.0,M11.1.0',-25200],
+ ['Arizona','MST7',-25200],['US Pacific (Los Angeles, Vancouver)','PST8PDT,M3.2.0,M11.1.0',-28800],
+ ['Alaska','AKST9AKDT,M3.2.0,M11.1.0',-32400],['Hawaii','HST10',-36000]];
+const TZO=[-570,-210,210,270,330,345,390,525,570,630,765];
+for(let h=-12;h<=14;h++)TZO.push(h*60);
+TZO.sort((a,b)=>a-b);
+const tzLabel=s=>{const a=Math.abs(s)/60;return 'UTC'+(s<0?'-':'+')+(a/60|0)+(a%60?':'+('0'+a%60).slice(-2):'')+(s==10800?' Türkiye':'');};
+let TZ0=10800;
+{const g1=document.createElement('optgroup'),g2=document.createElement('optgroup');
+ g1.label='Region (daylight saving by itself)';g2.label='Fixed UTC offset';
+ TZR.forEach(([l,p])=>g1.appendChild(new Option(l,'p:'+p)));TZO.forEach(m=>g2.appendChild(new Option(tzLabel(m*60),'o:'+m*60)));
+ $('tz').append(g1,g2);}
+function tzShow(j){TZ0=j.tz;const v=j.tzp?'p:'+j.tzp:'o:'+j.tz;$('tz').value=v;
+ if($('tz').value!=v){$('tz').prepend(new Option(j.tzp||tzLabel(j.tz),v));$('tz').value=v;}}
+function tzOut(){const v=$('tz').value,r=TZR.find(r=>'p:'+r[1]==v);
+ return v[0]=='o'?{tz:v.slice(2),tzp:''}:{tz:r?r[2]:TZ0,tzp:v.slice(2)};}
 ['25%','50%','75%','100%'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{BR=i;seg();};$('bright').appendChild(b);});
 function seg(){[...$('bright').children].forEach((b,i)=>b.classList.toggle('on',i==BR));[...$('speed').children].forEach((b,i)=>b.classList.toggle('on',i==SP));}
 const ST={playing:'playing',paused:'paused',stopped:'stopped',not_running:'player closed'};
@@ -171,7 +195,7 @@ async function poll(){
   $('wifi').textContent=j.ssid+' · '+j.rssi+' dBm';$('addr').textContent=j.ip;
   if(first){first=false;$('newson').checked=j.newsOn;$('newsurl').value=j.newsUrl||'';$('newsn').value=String(j.newsN||10);if(![...$('newsn').options].some(o=>o.selected))$('newsn').add(new Option(j.newsN,j.newsN,true,true));
    $('feed').value=j.feed;$('name').value=j.name;$('rotate').value=j.rotate;$('night').checked=j.night;$('nfrom').value=m2t(j.nightFrom);$('nto').value=m2t(j.nightTo);$('nmode').value=j.nightMode;$('sleep').checked=j.sleep;$('sleepm').value=j.sleepMin;$('vu').checked=j.vu;$('oled').value=String(j.oled||0);
-   $('tz').value=j.tz;BR=j.bright;SP=j.speed;seg();
+   tzShow(j);BR=j.bright;SP=j.speed;seg();
    BITS.forEach(c=>c.checked=(j.show&+c.dataset.bit)!=0);$('batst').value=j.batStyle||0;
    const s=$('follow');s.add(new Option('Auto (whatever is playing)','|'));
    (j.targets||[]).forEach(t=>s.add(new Option(t.label,t.source+'|'+t.zone)));
@@ -184,7 +208,7 @@ async function poll(){
 async function save(){
  const fv=$('follow').value.split('|');
  const b=new URLSearchParams({feed:$('feed').value,source:fv[0],zone:fv.slice(1).join('|'),
-  bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF00),batStyle:$('batst').value,rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,vu:$('vu').checked?1:0,oled:$('oled').value,tz:$('tz').value,name:$('name').value,newsOn:$('newson').checked?1:0,newsUrl:$('newsurl').value,newsN:$('newsn').value});
+  bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF00),batStyle:$('batst').value,rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,vu:$('vu').checked?1:0,oled:$('oled').value,...tzOut(),name:$('name').value,newsOn:$('newson').checked?1:0,newsUrl:$('newsurl').value,newsN:$('newsn').value});
  if($('wpass').value)b.append('wpass',$('wpass').value);
  if($('nopass').checked)b.append('nopass','1');
  $('st').textContent='Saving…';
