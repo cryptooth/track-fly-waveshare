@@ -26,6 +26,7 @@ struct Settings {
   bool newsOn    = false;           // headlines along the bottom of the clock screen
   String newsUrl = "";              // RSS / Atom feed, read by Track Fly (/news)
   uint8_t newsN  = 10;              // how many headlines
+  bool bootSnd   = true;            // short chime with the start-up animation
   bool vu        = false;           // the dot row is a VU meter (microphone) while music plays
   uint8_t oled   = 0;               // OLED mode: 0 off (Track Fly colours), 1 green, 2 amber, 3 white
   uint8_t batStyle = 0;             // battery in the top right: 0 five dots, 1 percent
@@ -111,6 +112,7 @@ void newsRefresh();                           // read the feed again now (settin
 
 // ---------- vu.ino ----------
 void vuBegin();
+void bootChime();                 // plays once, in the background (vu.ino)
 void vuRun(bool on);             // microphone on/off (only while the meter is on screen)
 #define VU_BANDS 12              // 2/3-octave bands, 63 Hz .. 10 kHz
 float vuLevel();                 // 0..1, latest 20 ms block against the room's reference

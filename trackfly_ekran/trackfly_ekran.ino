@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.12.3"
+#define FW_VERSION "0.12.5"
 
 #include <Arduino.h>
 #include <esp_mac.h>
@@ -94,6 +94,7 @@ void settingsLoad() {
   cfg.newsUrl = prefs.getString("newsurl", cfg.newsUrl);
   cfg.newsN   = constrain(prefs.getUChar("newsn", cfg.newsN), 1, 30);
   cfg.vu      = prefs.getBool("vu", cfg.vu);
+  cfg.bootSnd = prefs.getBool("bootsnd", cfg.bootSnd);
   cfg.oled    = min<uint8_t>(prefs.getUChar("oled", cfg.oled), 3);
   cfg.batStyle = min<uint8_t>(prefs.getUChar("batst", cfg.batStyle), 1);
   prefs.end();
@@ -123,6 +124,7 @@ void settingsSave() {
   prefs.putString("newsurl", cfg.newsUrl);
   prefs.putUChar("newsn", cfg.newsN);
   prefs.putBool("vu", cfg.vu);
+  prefs.putBool("bootsnd", cfg.bootSnd);
   prefs.putUChar("oled", cfg.oled);
   prefs.putUChar("batst", cfg.batStyle);
   prefs.end();
@@ -169,6 +171,9 @@ void setup() {
     String line = String("v" FW_VERSION "\nrestart: ") + (r >= 0 && r < 16 ? WHY[r] : String(r).c_str());
     uiShowMessage("Starting", line.c_str());
     lv_timer_handler(); lv_refr_now(NULL);   // on screen before the radio starts
+    // A chime with the hopping dot, on a real start only (not after a crash or watchdog).
+    if (cfg.bootSnd && r != ESP_RST_PANIC && r != ESP_RST_INT_WDT && r != ESP_RST_TASK_WDT &&
+        r != ESP_RST_WDT && r != ESP_RST_BROWNOUT) bootChime();
     delay(1200);
   }
   WiFi.persistent(false);   // the WiFi driver must not write flash while the display runs

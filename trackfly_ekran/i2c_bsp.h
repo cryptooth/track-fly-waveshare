@@ -25,6 +25,7 @@ esp_err_t i2c_master_add_device_port0(i2c_device_config_t *dev_cfg,
                                       i2c_master_dev_handle_t *dev_handle);
 
 void i2c_set_power_pin(bool on);
+void i2c_set_amp_pin(bool on);
 
 #ifdef __cplusplus
 }

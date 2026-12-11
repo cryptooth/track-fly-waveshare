@@ -202,9 +202,15 @@ void batteryUpdate() {
   // The board has no charge-status or VBUS pin, so "charging" = a USB host is talking to us,
   // or (wall charger) the voltage climbed over the last 3 minutes. A full cell on a wall
   // charger looks just like a full cell on its own; that is what the sleep checkbox is for.
-  static float ref = 0; static uint32_t refAt = 0; static bool rising = false;
+  // A cell on its own also climbs for a while after a load drops (backlight off, WiFi quiet),
+  // so one rising window is not enough: two in a row.
+  static float ref = 0, lastRise = 0; static uint32_t refAt = 0; static bool rising = false;
   if (!refAt) { ref = filt; refAt = millis(); }
-  else if (millis() - refAt > 180000) { rising = filt - ref > 0.015f; ref = filt; refAt = millis(); }
+  else if (millis() - refAt > 180000) {
+    float d = filt - ref;
+    rising = d > 0.015f && lastRise > 0.008f;
+    lastRise = d; ref = filt; refAt = millis();
+  }
   // Plugging a charger in lifts the reading at once (it reads the charger, not the cell),
   // pulling it out drops it: a step of 60 mV within ~8 s either way. That marks a wall
   // charger too, which the USB host check cannot see.
@@ -213,8 +219,16 @@ void batteryUpdate() {
   if (hi == 0 && hist[0] == 0) for (int i = 0; i < 8; i++) hist[i] = fast;
   float lo8 = hist[0], hi8 = hist[0];
   for (int i = 1; i < 8; i++) { lo8 = min(lo8, hist[i]); hi8 = max(hi8, hist[i]); }
-  if (fast - lo8 > 0.06f) { stepPower = true; rising = true; }
-  if (hi8 - fast > 0.06f) { stepPower = false; rising = false; ref = filt; refAt = millis(); }
+  static float stepRef = 0; static uint32_t stepAt = 0;
+  if (fast - lo8 > 0.06f && !stepPower) { stepPower = true; stepRef = filt; stepAt = millis(); }
+  if (hi8 - fast > 0.06f) { stepPower = false; rising = false; lastRise = 0; ref = filt; refAt = millis(); }
+  // The same 60 mV jump also happens on battery when a load drops (backlight to 0, WiFi idle).
+  // A charger proves itself: the cell keeps climbing, or it sits at the charger's 4.08 V+.
+  // If neither within 3 minutes, it was the load: forget the step.
+  if (stepPower && millis() - stepAt > 180000) {
+    if (filt < 4.08f && filt - stepRef < 0.01f) stepPower = false;
+    else { stepRef = filt; stepAt = millis(); }
+  }
   hist[hi] = fast; hi = (hi + 1) % 8;
   usbPower = HWCDC::isPlugged();
   batteryCharging = usbPower || stepPower || rising;

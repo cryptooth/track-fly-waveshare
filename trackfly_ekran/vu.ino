@@ -77,6 +77,64 @@ static void vuDeinitCodec() {
   Serial.println("vu: codec off");
 }
 
+// ---------- start-up chime ----------
+// Made here, not stored: one soft "tick" per hop of the orange dot on the start screen
+// (140 ms), climbing a pentatonic scale, then a two-note landing. ~1.2 s, quiet. The
+// codec and the amplifier are on only while it plays.
+static volatile bool chimeBusy = false;
+
+static void chimeTask(void *) {
+  static const float TICK[6] = {659.3f, 784.0f, 880.0f, 1046.5f, 1174.7f, 1318.5f};  // E5 G5 A5 C6 D6 E6
+  const int step = VU_RATE * 140 / 1000;              // one hop
+  const int total = step * 6 + VU_RATE * 450 / 1000;  // ticks + landing
+  static int16_t buf[VU_BLOCK * 2];
+  bool ok = vuInitCodec();
+  esp_codec_dev_handle_t out = ok ? get_playback_handle() : nullptr;
+  if (out) {
+    esp_codec_dev_sample_info_t fs = {};
+    fs.sample_rate = VU_RATE; fs.channel = 2; fs.bits_per_sample = 16;
+    if (esp_codec_dev_open(out, &fs) == ESP_CODEC_DEV_OK) {
+      esp_codec_dev_set_out_vol(out, 55);
+      i2c_set_amp_pin(true);
+      vTaskDelay(pdMS_TO_TICKS(30));                  // amplifier settles, no pop in the first tick
+      for (int n = 0; n < total; n += VU_BLOCK) {
+        for (int i = 0; i < VU_BLOCK; i++) {
+          int t = n + i;
+          float v = 0;
+          if (t < step * 6) {
+            int k = t / step; float u = (float)(t % step) / VU_RATE;
+            float env = u < 0.004f ? u / 0.004f : expf(-(u - 0.004f) * 38.0f);
+            v = env * 0.30f * sinf(2 * PI * TICK[k] * u);
+          } else {
+            float u = (float)(t - step * 6) / VU_RATE;
+            float env = (u < 0.006f ? u / 0.006f : expf(-(u - 0.006f) * 7.0f)) * (u > 0.43f ? (0.45f - u) / 0.02f : 1.0f);
+            if (env < 0) env = 0;
+            // E6 + B6, the second note a moment later: lands on the lifted dot
+            v = env * (0.20f * sinf(2 * PI * 1318.5f * u) + (u > 0.07f ? 0.16f * sinf(2 * PI * 1975.5f * (u - 0.07f)) : 0)
+                       + 0.05f * sinf(2 * PI * 2637.0f * u));
+          }
+          int16_t sm = (int16_t)(v * 32767);
+          buf[2 * i] = sm; buf[2 * i + 1] = sm;
+        }
+        esp_codec_dev_write(out, buf, sizeof buf);
+      }
+      memset(buf, 0, sizeof buf);
+      esp_codec_dev_write(out, buf, sizeof buf);      // trail of silence, so the end isn't cut
+      i2c_set_amp_pin(false);
+      esp_codec_dev_close(out);
+    } else Serial.println("chime: open failed");
+  } else Serial.println("chime: no codec");
+  if (!vuWant) vuDeinitCodec();
+  chimeBusy = false;
+  vTaskDelete(NULL);
+}
+
+void bootChime() {
+  if (chimeBusy || vuWant) return;                  // the meter has the codec: stay quiet
+  chimeBusy = true;
+  if (xTaskCreatePinnedToCore(chimeTask, "chime", 4096, NULL, 3, NULL, 0) != pdPASS) chimeBusy = false;
+}
+
 static void vuTask(void *) {
   static int16_t buf[VU_BLOCK * 2];
   static float ring[FFT_N], re[FFT_N], im[FFT_N], win[FFT_N];
@@ -98,6 +156,7 @@ static void vuTask(void *) {
       else if (!vuCodecReady) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
       continue;
     }
+    if (chimeBusy) { vTaskDelay(pdMS_TO_TICKS(50)); continue; }   // the start-up chime has the codec
     if (!vuCodecReady && !vuInitCodec()) { vuWant = false; vuFailAt = millis(); continue; }
     if (!vuOpen) {
       esp_codec_dev_sample_info_t fs = {};

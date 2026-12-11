@@ -214,6 +214,7 @@ static void handleState() {
   doc["sleep"] = cfg.sleep;
   doc["sleepMin"] = cfg.sleepMin;
   doc["vu"] = cfg.vu;
+  doc["bootSound"] = cfg.bootSnd;
   doc["oled"] = cfg.oled;
   doc["batStyle"] = cfg.batStyle;
   doc["vuActive"] = vuActive();          // microphone running right now
@@ -268,6 +269,8 @@ static void handleSettings() {
   if (server.hasArg("sleep"))     cfg.sleep = server.arg("sleep") == "1";
   if (server.hasArg("sleepMin"))  cfg.sleepMin = constrain(server.arg("sleepMin").toInt(), 1, 120);
   if (server.hasArg("vu"))        cfg.vu = server.arg("vu") == "1";
+  if (server.hasArg("bootSound")) cfg.bootSnd = server.arg("bootSound") == "1";
+  if (server.hasArg("chime"))     { bootChime(); server.send(200, "text/plain", "OK"); return; }
   if (server.hasArg("oled"))      { cfg.oled = constrain(server.arg("oled").toInt(), 0, 3); uiApplyTheme(); }
   if (server.hasArg("batStyle"))  cfg.batStyle = constrain(server.arg("batStyle").toInt(), 0, 1);
   if (server.hasArg("nightMode")) cfg.nightMode = constrain(server.arg("nightMode").toInt(), 0, 1);

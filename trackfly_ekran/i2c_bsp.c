@@ -97,6 +97,19 @@ void i2c_set_power_pin(bool on) {
   i2c_write_buff(ext_io_dev_handle, 0x01, &val, 1);
 }
 
+// Speaker amplifier enable: TCA9554 pin 7 (Waveshare's 08_Audio_Test).
+void i2c_set_amp_pin(bool on) {
+  if (!ext_io_dev_handle)
+    return;
+  uint8_t cfg = 0xFF, val = 0;
+  i2c_read_buff(ext_io_dev_handle, 0x03, &cfg, 1);
+  cfg &= ~(1 << 7);
+  i2c_write_buff(ext_io_dev_handle, 0x03, &cfg, 1);
+  i2c_read_buff(ext_io_dev_handle, 0x01, &val, 1);
+  if (on) val |= (1 << 7); else val &= ~(1 << 7);
+  i2c_write_buff(ext_io_dev_handle, 0x01, &val, 1);
+}
+
 uint8_t i2c_write_buff(i2c_master_dev_handle_t dev_handle, int reg,
                        uint8_t *buf, uint8_t len) {
   uint8_t ret;

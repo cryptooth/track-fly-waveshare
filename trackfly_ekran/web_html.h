@@ -110,6 +110,7 @@ static const char CONTROL_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><me
 <label class=chk><input type=checkbox data-bit=64> Track position (3/12, playlist 14/52, tracks left)</label>
 <label class=chk><input type=checkbox data-bit=1> Album after the artist</label>
 <label class=chk><input type=checkbox data-bit=4> Progress dots</label>
+<label class=chk><input type=checkbox id=bootsnd> Start-up sound: a short chime with the Track Fly animation when the display is switched on (not when it wakes from sleep). <a href=# onclick="fetch('/api/settings',{method:'POST',body:new URLSearchParams({chime:1})});return false">Play</a></label>
 <label class=chk><input type=checkbox id=vu> VU meter: while music plays the screen becomes a 12-band spectrum from the microphone. PWR pressed twice also toggles it.</label>
 <label class=chk><input type=checkbox data-bit=8> Elapsed / total time</label>
 <label class=chk><input type=checkbox data-bit=16> Battery</label>
@@ -194,7 +195,7 @@ async function poll(){
   $('bat').textContent=j.bat+'% · '+j.volts.toFixed(2)+' V'+(j.charging?' · charging':'');
   $('wifi').textContent=j.ssid+' · '+j.rssi+' dBm';$('addr').textContent=j.ip;
   if(first){first=false;$('newson').checked=j.newsOn;$('newsurl').value=j.newsUrl||'';$('newsn').value=String(j.newsN||10);if(![...$('newsn').options].some(o=>o.selected))$('newsn').add(new Option(j.newsN,j.newsN,true,true));
-   $('feed').value=j.feed;$('name').value=j.name;$('rotate').value=j.rotate;$('night').checked=j.night;$('nfrom').value=m2t(j.nightFrom);$('nto').value=m2t(j.nightTo);$('nmode').value=j.nightMode;$('sleep').checked=j.sleep;$('sleepm').value=j.sleepMin;$('vu').checked=j.vu;$('oled').value=String(j.oled||0);
+   $('feed').value=j.feed;$('name').value=j.name;$('rotate').value=j.rotate;$('night').checked=j.night;$('nfrom').value=m2t(j.nightFrom);$('nto').value=m2t(j.nightTo);$('nmode').value=j.nightMode;$('sleep').checked=j.sleep;$('sleepm').value=j.sleepMin;$('vu').checked=j.vu;$('bootsnd').checked=j.bootSound!==false;$('oled').value=String(j.oled||0);
    tzShow(j);BR=j.bright;SP=j.speed;seg();
    BITS.forEach(c=>c.checked=(j.show&+c.dataset.bit)!=0);$('batst').value=j.batStyle||0;
    const s=$('follow');s.add(new Option('Auto (whatever is playing)','|'));
@@ -208,7 +209,7 @@ async function poll(){
 async function save(){
  const fv=$('follow').value.split('|');
  const b=new URLSearchParams({feed:$('feed').value,source:fv[0],zone:fv.slice(1).join('|'),
-  bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF00),batStyle:$('batst').value,rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,vu:$('vu').checked?1:0,oled:$('oled').value,...tzOut(),name:$('name').value,newsOn:$('newson').checked?1:0,newsUrl:$('newsurl').value,newsN:$('newsn').value});
+  bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF00),batStyle:$('batst').value,rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,vu:$('vu').checked?1:0,bootSound:$('bootsnd').checked?1:0,oled:$('oled').value,...tzOut(),name:$('name').value,newsOn:$('newson').checked?1:0,newsUrl:$('newsurl').value,newsN:$('newsn').value});
  if($('wpass').value)b.append('wpass',$('wpass').value);
  if($('nopass').checked)b.append('nopass','1');
  $('st').textContent='Saving…';
