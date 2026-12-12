@@ -217,6 +217,7 @@ static void handleState() {
   doc["bootSound"] = cfg.bootSnd;
   doc["oled"] = cfg.oled;
   doc["batStyle"] = cfg.batStyle;
+  doc["art"] = cfg.art;
   doc["vuActive"] = vuActive();          // microphone running right now
   doc["vuLevel"] = vuLevel();
   doc["tz"] = cfg.tz;
@@ -273,6 +274,7 @@ static void handleSettings() {
   if (server.hasArg("chime"))     { bootChime(); server.send(200, "text/plain", "OK"); return; }
   if (server.hasArg("oled"))      { cfg.oled = constrain(server.arg("oled").toInt(), 0, 3); uiApplyTheme(); }
   if (server.hasArg("batStyle"))  cfg.batStyle = constrain(server.arg("batStyle").toInt(), 0, 1);
+  if (server.hasArg("art"))       { cfg.art = server.arg("art") == "1"; feedKick(); }
   if (server.hasArg("nightMode")) cfg.nightMode = constrain(server.arg("nightMode").toInt(), 0, 1);
   if (server.hasArg("tz"))  cfg.tz = constrain(server.arg("tz").toInt(), -43200, 50400);
   if (server.hasArg("tzp")) cfg.tzp = cleanTz(server.arg("tzp"));   // empty: the fixed offset tz

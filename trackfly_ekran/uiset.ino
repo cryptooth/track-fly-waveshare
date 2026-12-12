@@ -24,7 +24,7 @@
 
 enum SetAct : uint8_t {
   SA_BRIGHT, SA_OLED, SA_SPEED, SA_ROT, SA_SHOW, SA_VU, SA_NEWS,
-  SA_NIGHT, SA_NFROM, SA_NTO, SA_NMODE, SA_SLEEP, SA_BATSTYLE
+  SA_NIGHT, SA_NFROM, SA_NTO, SA_NMODE, SA_SLEEP, SA_BATSTYLE, SA_ART
 };
 struct SetHit { int16_t x, y, w, h; uint8_t act; int16_t val; };
 
@@ -84,7 +84,7 @@ static void setToggle(int col, int row, const char *name, bool on, uint8_t act, 
 
 static String setInfoText() {
   String s;
-  s += "web      http://" + cfg.name + ".local   " + WiFi.localIP().toString() + "\n";
+  s += "web      http://" + cfg.name + ".local\n";
   s += "wifi     " + WiFi.SSID() + "  " + String(WiFi.RSSI()) + " dBm\n";
   s += "feed     " + feedBase() + "\n";
   s += "follow   " + targetLabel() + "\n";
@@ -111,9 +111,23 @@ static void setBuild() {
     lv_obj_set_style_text_line_space(setInfo, 2, 0);
     lv_obj_set_pos(setInfo, 20, 38);
     lv_label_set_text(setInfo, setInfoText().c_str());
-    lv_obj_t *h = mkLabel(setPage, &tf_font_small, C_DIM);
-    lv_label_set_text(h, "swipe for settings  >");
-    lv_obj_set_pos(h, 640 - 20 - 210, 150);
+    // Top right: a QR code of the web page (scan it with a phone to change settings),
+    // the address under it. By IP: phones do not all resolve .local names.
+    String ip = WiFi.localIP().toString();
+    String url = "http://" + ip + "/";
+    lv_obj_t *qr = lv_qrcode_create(setPage);
+    lv_qrcode_set_size(qr, 92);
+    lv_qrcode_set_dark_color(qr, C_BG);
+    lv_qrcode_set_light_color(qr, C_TX);
+    lv_obj_set_style_border_color(qr, C_TX, 0);
+    lv_obj_set_style_border_width(qr, 4, 0);
+    lv_qrcode_update(qr, url.c_str(), url.length());
+    lv_obj_set_pos(qr, 640 - 20 - 100, 34);
+    lv_obj_t *ipl = mkLabel(setPage, &tf_font_small, C_DIM);
+    lv_label_set_text(ipl, ip.c_str());
+    lv_obj_set_width(ipl, 160);
+    lv_obj_set_style_text_align(ipl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(ipl, 640 - 20 - 50 - 80, 136);
   } else if (setPg == 1) {
     static const char *const OPT_BR[] = {"25%", "50%", "75%", "100%"};
     static const char *const OPT_OL[] = {"TRACK FLY", "GREEN", "AMBER", "WHITE"};
@@ -133,6 +147,7 @@ static void setBuild() {
     setToggle(1, 1, "PROGRESS", cfg.show & SHOW_DOTS, SA_SHOW, SHOW_DOTS);
     setToggle(2, 1, "TIME", cfg.show & SHOW_TIME, SA_SHOW, SHOW_TIME);
     setToggle(0, 2, "VU METER", cfg.vu, SA_VU, 0);
+    setToggle(1, 2, "COVER", cfg.art, SA_ART, 0);
   } else if (setPg == 3) {
     static const char *const OPT_BS[] = {"DOTS", "PERCENT"};
     setToggle(0, 0, "BATTERY", cfg.show & SHOW_BATTERY, SA_SHOW, SHOW_BATTERY);
@@ -198,7 +213,7 @@ void setShow(bool on) {
 static void setDo(uint8_t act, int val) {
   switch (act) {
     case SA_BRIGHT: cfg.bright = val; backlightApply(); break;
-    case SA_OLED:   cfg.oled = val; uiApplyTheme(); break;
+    case SA_OLED:   cfg.oled = val; uiApplyTheme(); uiApplySettings(); break;
     case SA_SPEED:  cfg.speed = val; uiApplySettings(); break;
     case SA_ROT: {
       cfg.rotate = val;
@@ -214,6 +229,7 @@ static void setDo(uint8_t act, int val) {
     case SA_NTO:    cfg.nightTo = (cfg.nightTo / 30 * 30 + val * 30 + 1440) % 1440; break;
     case SA_NMODE:  cfg.nightMode = val; break;
     case SA_BATSTYLE: cfg.batStyle = val; uiApplySettings(); break;
+    case SA_ART:    cfg.art = !cfg.art; uiApplySettings(); feedKick(); break;
     case SA_SLEEP:
       cfg.sleep = val > 0;
       if (val > 0) cfg.sleepMin = val;

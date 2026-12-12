@@ -66,6 +66,11 @@ static NowPlaying cur;
 static uint32_t curRev = 0xFFFFFFFF;
 static int liftIdx = -1;
 static int dotsN = DOTS;         // progress dots in use (DOTS, or DOTS_MAX without the time)
+static int dotX0 = DOT_X0;       // where the progress row starts (right of the cover when it shows)
+static lv_obj_t *artBox, *artImg;           // cover placeholder and cover (art.ino)
+static lv_image_dsc_t artDsc;
+static uint32_t artShownRev = 0xFFFFFFFF;
+static bool artLaid = false;                // the now-playing layout leaves room for the cover
 static bool vuShown = false;     // spectrum VU meter on screen
 static int shownSec = -1;
 static uint32_t toastUntil = 0;
@@ -500,6 +505,23 @@ static void buildMain() {
   // playing
   boxPlay = mkBox(scrMain);
   lblTitle = mkLabel(boxPlay, &tf_font_title, C_TX);
+  // cover, full height on the left (Settings: Cover); a dim square until it has loaded
+  artBox = lv_obj_create(boxPlay);
+  lv_obj_remove_style_all(artBox);
+  lv_obj_set_size(artBox, ART_PX, ART_PX);
+  lv_obj_set_style_bg_color(artBox, C_SLOT, 0);
+  lv_obj_set_style_bg_opa(artBox, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(artBox, LV_OBJ_FLAG_CLICKABLE);
+  artImg = lv_image_create(boxPlay);
+  lv_obj_set_pos(artImg, 0, 0);
+  lv_obj_remove_flag(artImg, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(artImg, LV_OBJ_FLAG_HIDDEN);
+  memset(&artDsc, 0, sizeof artDsc);
+  artDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+  artDsc.header.cf = LV_COLOR_FORMAT_RGB565;
+  artDsc.header.w = ART_PX; artDsc.header.h = ART_PX;
+  artDsc.header.stride = ART_PX * 2;
+  artDsc.data_size = ART_PX * ART_PX * 2;
   lv_obj_set_pos(lblTitle, 20, 34);
   lv_obj_set_width(lblTitle, 600);
   lv_label_set_long_mode(lblTitle, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
@@ -577,9 +599,32 @@ void uiShowMain() {
 }
 
 // ---------- updates ----------
+// The top line starts right of the cover while it shows.
+static void topLayout() {
+  int x = artLaid && playMode && !vuShown ? ART_PX + 16 : 20;
+  lv_obj_set_x(lblTop, x);
+  lv_obj_set_width(lblTop, 480 - x);
+}
+
+// A new cover (or none) from art.ino.
+static void artUpdate() {
+  if (!artLaid) return;
+  uint32_t rev;
+  const uint16_t *px = artPixels(rev);
+  if (rev == artShownRev) return;
+  artShownRev = rev;
+  if (!px) { lv_obj_add_flag(artImg, LV_OBJ_FLAG_HIDDEN); return; }
+  artDsc.data = (const uint8_t *)px;
+  lv_image_set_src(artImg, NULL);            // same buffer, new picture: let go of the old one
+  lv_image_set_src(artImg, &artDsc);
+  lv_obj_remove_flag(artImg, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_invalidate(artImg);
+}
+
 static void setPlayMode(bool p) {
   if (p == playMode) return;
   playMode = p;
+  topLayout();
   lv_obj_t *show = p ? boxPlay : boxIdle, *hide = p ? boxIdle : boxPlay;
   lv_obj_add_flag(hide, LV_OBJ_FLAG_HIDDEN);
   lv_obj_remove_flag(show, LV_OBJ_FLAG_HIDDEN);
@@ -753,6 +798,7 @@ static void showVu(bool on) {
   showObj(boxPlay, !on && playMode);
   if (!on) { liftIdx = -1; for (int b = 0; b < VU_BANDS; b++) vuDisp[b] = vuPeak[b] = 0; }
   topText = "";                       // the top line switches between source and title
+  topLayout();
 }
 
 static void updateProgress() {
@@ -782,7 +828,7 @@ static void updateProgress() {
       lv_obj_set_style_bg_color(dots[i], c, 0);
       lv_obj_set_style_bg_opa(dots[i], (!live && i < idx) ? 150 + (105 * i) / max(idx, 1) : 255, 0);
     }
-    lv_obj_set_pos(dotLift, DOT_X0 + idx * DOT_PITCH - 2, DOT_Y - 5 - 12);
+    lv_obj_set_pos(dotLift, dotX0 + idx * DOT_PITCH - 2, DOT_Y - 5 - 12);
   }
   // paused: the lifted dot becomes a ring
   bool paused = cur.state == "paused";
@@ -906,8 +952,23 @@ void uiApplySettings() {
   scrollText(lblTop, tp.c_str());
 
   bool dotsOn = cfg.show & SHOW_DOTS, tm = cfg.show & SHOW_TIME;
-  dotsN = tm ? DOTS : DOTS_MAX;      // without the time the row runs to the right edge
-  for (int i = 0; i < DOTS_MAX; i++) showObj(dots[i], dotsOn && i < dotsN);
+  // With the cover the text and the dot row start right of it; without the time the
+  // row runs to the right edge.
+  artLaid = cfg.art && cfg.oled == 0;           // a photo has no place in the one-colour OLED look
+  int x = artLaid ? ART_PX + 16 : 20;
+  dotX0 = x + (artLaid ? 0 : DOT_X0 - 20);
+  int right = tm ? 640 - 20 - 150 - 8 : 620;    // the time label takes 150 px on the right
+  dotsN = constrain((right - dotX0) / DOT_PITCH + 1, 2, DOTS_MAX);
+  for (int i = 0; i < DOTS_MAX; i++) {
+    lv_obj_set_x(dots[i], dotX0 + i * DOT_PITCH);
+    showObj(dots[i], dotsOn && i < dotsN);
+  }
+  lv_obj_set_x(lblTitle, x); lv_obj_set_width(lblTitle, 620 - x);
+  lv_obj_set_x(lblSub, x);   lv_obj_set_width(lblSub, 620 - x);
+  showObj(artBox, artLaid);
+  if (!artLaid) lv_obj_add_flag(artImg, LV_OBJ_FLAG_HIDDEN);
+  artShownRev = 0xFFFFFFFF;
+  topLayout();
   liftIdx = -1;
   showObj(dotLift, dotsOn);
   showObj(lblTime, tm);
@@ -970,6 +1031,7 @@ void uiLoop() {
   idleSleep(!playMode && !(cfg.show & SHOW_CLOCK));
   showObj(blackout, backlightDark());
   setLoop();
+  artUpdate();
   scrollTick();
   updateTop();
   updateBattery();

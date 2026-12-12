@@ -6,7 +6,15 @@ Firmware that turns the [Waveshare ESP32-S3-Touch-LCD-3.49](https://www.waveshar
 
 It reads the feed of **[Track Fly](https://trackfly.stream)**, a free macOS menu bar app that turns what is playing in Apple Music, Spotify, Roon and Plex into one JSON feed on your local network. You need Track Fly running on a Mac on the same network.
 
-**Website and downloads: [trackfly.stream](https://trackfly.stream)** · Ready-made firmware: [trackfly.stream/firmware](https://trackfly.stream/firmware/) · Smaller, no touch: [track-fly-oled](https://github.com/cryptooth/track-fly-oled) for an ESP32-C3 and a 256×64 OLED
+**Website and downloads: [trackfly.stream](https://trackfly.stream)** · Ready-made firmware: [trackfly.stream/firmware](https://trackfly.stream/firmware/)
+
+### Track Fly displays
+
+| Display | Board | Screen | Repository |
+|---|---|---|---|
+| Touch bar | Waveshare ESP32-S3-Touch-LCD-3.49 | 640×172 colour touch, battery | [track-fly-waveshare](https://github.com/cryptooth/track-fly-waveshare) |
+| OLED | ESP32-C3 SuperMini | 3.12" 256×64 SSD1322, 4 keys | [track-fly-oled](https://github.com/cryptooth/track-fly-oled) |
+| TFT, CYD, Track Fly mini | ESP32-C3, ESP32-2432S028, Wemos D1 mini | 2.4"/2.8" colour touch, 0.96" 128×64 OLED | [track-fly-displays](https://github.com/cryptooth/track-fly-displays) |
 
 | Nothing playing | Playing | Controls |
 |---|---|---|
@@ -15,13 +23,14 @@ It reads the feed of **[Track Fly](https://trackfly.stream)**, a free macOS menu
 ## What it does
 
 - **Now playing:** title, artist and album, with the source, Roon zone or player, place in the album or queue, and progress.
+- **Album cover** full height on the left (Settings: Cover; Track Fly 1.11.3 or Server 1.2.8 sends it at the screen's size).
 - **One tap for controls:** previous, play/pause, next, and a row of dots that becomes the volume.
 - **Follows a room:** pick a Roon zone or a player on the screen or on its web page, or let it show whatever plays.
 - **A clock when nothing plays,** a night mode, and it turns the picture when you flip it over (motion sensor).
 - **Sleeps on battery:** after a few idle minutes it goes dark and checks every two minutes whether music is back. Plugged into a computer it stays awake; on a USB wall charger the board cannot tell, so turn sleep off in its settings.
 - **Finds the Mac by itself:** if the Mac's address changes, it looks for Track Fly on the network (`_trackfly._tcp`).
 - **Updates in one click:** Track Fly fetches new firmware from trackfly.stream and offers it to every display it sees. You can also upload a `.bin` on the display's own web page.
-- **Set up from your phone** with a QR code. No app, no cloud, no account.
+- **Set up from your phone** with a QR code. No app, no cloud, no account. Later, the info page (hold the screen) shows a QR code that opens the display's settings page.
 
 ## Install
 

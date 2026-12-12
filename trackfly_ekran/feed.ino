@@ -64,6 +64,7 @@ static bool fetchNow(NowPlaying &n) {
   n.queueCount  = doc["queue_count"] | 0;
   n.queueRemaining = doc["queue_remaining"].isNull() ? -1 : (int)(doc["queue_remaining"] | -1);
   n.volume = doc["volume"].isNull() ? -1 : (int)(doc["volume"] | -1);
+  n.artwork = doc["artwork_url"] | "";
   n.rxMillis = millis();
   return true;
 }
@@ -128,7 +129,7 @@ static bool sameTrack(const NowPlaying &a, const NowPlaying &b) {
          a.text == b.text && a.source == b.source && a.zone == b.zone && a.reachable == b.reachable &&
          a.duration == b.duration && a.trackNumber == b.trackNumber && a.trackCount == b.trackCount &&
          a.playlist == b.playlist && a.queueIndex == b.queueIndex && a.queueCount == b.queueCount &&
-         a.queueRemaining == b.queueRemaining && a.volume == b.volume;
+         a.queueRemaining == b.queueRemaining && a.volume == b.volume && a.artwork == b.artwork;
 }
 
 // ---------- news: headlines of an RSS / Atom feed, read by Track Fly ----------
@@ -226,9 +227,14 @@ static void feedTask(void *) {
       // A position jump (seek) also needs a redraw of the dots right away.
       float expect = shared.position + (shared.state == "playing" ? (n.rxMillis - shared.rxMillis) / 1000.0f : 0);
       if (fabsf(n.position - expect) > 2.5f) changed = true;
+      // A new track: ask again quickly a few times, so the cover (artwork_url is null until
+      // Track Fly has it) and the new title show up without waiting a whole poll.
+      static int fastPolls = 0;
+      if (ok && (n.title != shared.title || n.artist != shared.artist || n.album != shared.album)) fastPolls = 4;
       shared = n;
       if (changed) sharedRev++;      // position alone is copied without a rev bump
       xSemaphoreGive(feedMux);
+      if (ok) artFetch(n.state == "playing" || n.state == "paused" ? n.artwork : String(""));
       if (ok) fetchNews();
       if (!lastSources || millis() - lastSources > 30000) { fetchTargets(); lastSources = millis(); }
       static uint32_t lastDiscover = 0;
@@ -240,6 +246,11 @@ static void feedTask(void *) {
       else if (n.state == "playing") wait = 2000;
       else if (n.state == "paused") wait = 3000;
       else wait = 4000;
+      if (ok && fastPolls > 0) {
+        bool active = n.state == "playing" || n.state == "paused";
+        if (active && cfg.art && (n.artwork.length() == 0 || fastPolls == 4)) { wait = 500; fastPolls--; }
+        else fastPolls = 0;
+      }
     }
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait));   // feedKick() wakes us early
   }
@@ -248,7 +259,7 @@ static void feedTask(void *) {
 void feedBegin() {
   feedMux = xSemaphoreCreateMutex();
   ctrlQueue = xQueueCreate(6, sizeof(CtrlMsg));
-  xTaskCreatePinnedToCore(feedTask, "feed", 8192, NULL, 1, &feedTaskHandle, 0);
+  xTaskCreatePinnedToCore(feedTask, "feed", 10240, NULL, 1, &feedTaskHandle, 0);
 }
 
 void feedKick() { if (feedTaskHandle) xTaskNotifyGive(feedTaskHandle); }

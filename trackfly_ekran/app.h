@@ -2,6 +2,7 @@
 #pragma once
 #include <Arduino.h>
 #include "lvgl.h"
+#include <esp32s3/rom/tjpgd.h>   // JPEG decoder in ROM (art.ino)
 
 // ---------- Settings (stored in NVS namespace "tfe") ----------
 struct Settings {
@@ -30,6 +31,7 @@ struct Settings {
   bool vu        = false;           // the dot row is a VU meter (microphone) while music plays
   uint8_t oled   = 0;               // OLED mode: 0 off (Track Fly colours), 1 green, 2 amber, 3 white
   uint8_t batStyle = 0;             // battery in the top right: 0 five dots, 1 percent
+  bool art       = true;            // album cover, full height on the left while music plays
 };
 
 #define SHOW_ALBUM   0x01   // album after the artist
@@ -54,6 +56,7 @@ struct NowPlaying {
   int queueIndex = 0, queueCount = 0;    // place in the playlist
   int queueRemaining = -1;               // tracks left in the queue (Roon), -1 unknown
   int volume = -1;                       // 0-100, -1 = no volume control
+  String artwork;                        // artwork_url ('' = none yet)
   uint32_t rxMillis = 0;
   bool reachable = false;  // last fetch got an answer from Track Fly
 };
@@ -109,6 +112,11 @@ bool feedTakeDiscovered(String &base);
 bool newsTake(String &text, uint32_t &rev);   // headlines as one line; rev changes when they do
 String newsStatus();                          // for the web page
 void newsRefresh();                           // read the feed again now (settings saved)                   // new Track Fly address found on the LAN
+
+// ---------- art.ino ----------
+#define ART_PX 172                // cover size: the screen's height
+void artFetch(const String &url);         // feed task: fetch + decode when the cover changed
+const uint16_t *artPixels(uint32_t &rev); // UI: RGB565 ART_PX x ART_PX, nullptr = none
 
 // ---------- vu.ino ----------
 void vuBegin();
