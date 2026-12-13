@@ -32,6 +32,7 @@ struct Settings {
   uint8_t oled   = 0;               // OLED mode: 0 off (Track Fly colours), 1 green, 2 amber, 3 white
   uint8_t batStyle = 0;             // battery in the top right: 0 five dots, 1 percent
   bool art       = true;            // album cover, full height on the left while music plays
+  bool artTint   = false;           // in the OLED colours: the cover tinted to that colour (else real colours)
 };
 
 #define SHOW_ALBUM   0x01   // album after the artist
@@ -117,6 +118,7 @@ void newsRefresh();                           // read the feed again now (settin
 #define ART_PX 172                // cover size: the screen's height
 void artFetch(const String &url);         // feed task: fetch + decode when the cover changed
 const uint16_t *artPixels(uint32_t &rev); // UI: RGB565 ART_PX x ART_PX, nullptr = none
+void artRetint();                         // colour mode / tint changed: redraw the cover
 
 // ---------- vu.ino ----------
 void vuBegin();

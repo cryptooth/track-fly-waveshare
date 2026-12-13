@@ -24,7 +24,7 @@
 
 enum SetAct : uint8_t {
   SA_BRIGHT, SA_OLED, SA_SPEED, SA_ROT, SA_SHOW, SA_VU, SA_NEWS,
-  SA_NIGHT, SA_NFROM, SA_NTO, SA_NMODE, SA_SLEEP, SA_BATSTYLE, SA_ART
+  SA_NIGHT, SA_NFROM, SA_NTO, SA_NMODE, SA_SLEEP, SA_BATSTYLE, SA_ART, SA_ARTTINT
 };
 struct SetHit { int16_t x, y, w, h; uint8_t act; int16_t val; };
 
@@ -148,6 +148,7 @@ static void setBuild() {
     setToggle(2, 1, "TIME", cfg.show & SHOW_TIME, SA_SHOW, SHOW_TIME);
     setToggle(0, 2, "VU METER", cfg.vu, SA_VU, 0);
     setToggle(1, 2, "COVER", cfg.art, SA_ART, 0);
+    setToggle(2, 2, "TINTED COVER", cfg.artTint, SA_ARTTINT, 0);
   } else if (setPg == 3) {
     static const char *const OPT_BS[] = {"DOTS", "PERCENT"};
     setToggle(0, 0, "BATTERY", cfg.show & SHOW_BATTERY, SA_SHOW, SHOW_BATTERY);
@@ -230,6 +231,7 @@ static void setDo(uint8_t act, int val) {
     case SA_NMODE:  cfg.nightMode = val; break;
     case SA_BATSTYLE: cfg.batStyle = val; uiApplySettings(); break;
     case SA_ART:    cfg.art = !cfg.art; uiApplySettings(); feedKick(); break;
+    case SA_ARTTINT: cfg.artTint = !cfg.artTint; artRetint(); break;
     case SA_SLEEP:
       cfg.sleep = val > 0;
       if (val > 0) cfg.sleepMin = val;

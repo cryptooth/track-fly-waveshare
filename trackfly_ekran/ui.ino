@@ -954,7 +954,7 @@ void uiApplySettings() {
   bool dotsOn = cfg.show & SHOW_DOTS, tm = cfg.show & SHOW_TIME;
   // With the cover the text and the dot row start right of it; without the time the
   // row runs to the right edge.
-  artLaid = cfg.art && cfg.oled == 0;           // a photo has no place in the one-colour OLED look
+  artLaid = cfg.art;                            // in every colour mode, in its real colours
   int x = artLaid ? ART_PX + 16 : 20;
   dotX0 = x + (artLaid ? 0 : DOT_X0 - 20);
   int right = tm ? 640 - 20 - 150 - 8 : 620;    // the time label takes 150 px on the right
@@ -1057,6 +1057,7 @@ static void recolor(lv_obj_t *o, const lv_color_t *from) {
 
 void uiApplyTheme() {
   if (cfg.oled == palNow) return;
+  artRetint();
   lv_color_t old[5];
   for (int i = 0; i < 5; i++) old[i] = pal[i];
   palSet(cfg.oled);

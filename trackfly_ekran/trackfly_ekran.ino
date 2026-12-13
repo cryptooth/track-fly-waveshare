@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.13.0"
+#define FW_VERSION "0.13.2"
 
 #include <Arduino.h>
 #include <esp_mac.h>
@@ -98,6 +98,7 @@ void settingsLoad() {
   cfg.oled    = min<uint8_t>(prefs.getUChar("oled", cfg.oled), 3);
   cfg.batStyle = min<uint8_t>(prefs.getUChar("batst", cfg.batStyle), 1);
   cfg.art     = prefs.getBool("art", cfg.art);
+  cfg.artTint = prefs.getBool("arttint", cfg.artTint);
   prefs.end();
   if (cfg.bright > 3) cfg.bright = 3;
 }
@@ -129,6 +130,7 @@ void settingsSave() {
   prefs.putUChar("oled", cfg.oled);
   prefs.putUChar("batst", cfg.batStyle);
   prefs.putBool("art", cfg.art);
+  prefs.putBool("arttint", cfg.artTint);
   prefs.end();
 }
 

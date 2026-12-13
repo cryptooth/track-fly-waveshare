@@ -25,10 +25,34 @@ struct ArtIo {
 
 static void artInit() { if (!artMux) artMux = xSemaphoreCreateMutex(); }
 
+// In the one-colour OLED modes the cover keeps its real colours, or (Settings: Cover in
+// OLED colours: tinted) becomes one colour too: its brightness in the mode's green, amber
+// or white. The decoded colours stay in artWork, so a switch redraws it either way.
+static const uint32_t ART_TINT[4] = {0, 0x3CFF7A, 0xFFB000, 0xE4E4E4};
+static void artCopy() {
+  uint8_t m = cfg.oled > 3 ? 0 : cfg.oled;
+  if (!m || !cfg.artTint) { memcpy(artShow, artWork, ART_PX * ART_PX * 2); return; }
+  uint32_t tr = ART_TINT[m] >> 16, tg = (ART_TINT[m] >> 8) & 0xFF, tb = ART_TINT[m] & 0xFF;
+  for (int i = 0; i < ART_PX * ART_PX; i++) {
+    uint16_t c = artWork[i];
+    uint32_t r = (c >> 11) << 3, g = ((c >> 5) & 0x3F) << 2, b = (c & 0x1F) << 3;
+    uint32_t l = (r * 77 + g * 150 + b * 29) >> 8;            // 0..255
+    artShow[i] = (uint16_t)((((tr * l) >> 8) & 0xF8) << 8 | (((tg * l) >> 8) & 0xFC) << 3 | ((tb * l) >> 8) >> 3);
+  }
+}
+
+// The colour mode or the tint setting changed: redraw the cover we have.
+void artRetint() {
+  artInit();
+  xSemaphoreTake(artMux, portMAX_DELAY);
+  if (artHave && artWork && artShow) { artCopy(); artRevNo++; }
+  xSemaphoreGive(artMux);
+}
+
 static void artPublish(bool have) {
   artInit();
   xSemaphoreTake(artMux, portMAX_DELAY);
-  if (have && artWork && artShow) memcpy(artShow, artWork, ART_PX * ART_PX * 2);
+  if (have && artWork && artShow) artCopy();
   artHave = have;
   artRevNo++;
   xSemaphoreGive(artMux);
