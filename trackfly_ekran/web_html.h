@@ -112,7 +112,7 @@ static const char CONTROL_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><me
 <div class=seg style="align-items:center;margin-top:8px;color:var(--dim);font-size:13px">in OLED mode (green, amber, white) <select id=arttint style="width:auto;flex:0 0 auto;padding:6px 8px"><option value=0>real colours</option><option value=1>tinted to the mode</option></select></div>
 <label class=chk><input type=checkbox data-bit=1> Album after the artist</label>
 <label class=chk><input type=checkbox data-bit=4> Progress dots</label>
-<label class=chk><input type=checkbox id=bootsnd> Start-up sound: a short chime with the Track Fly animation when the display is switched on (not when it wakes from sleep). <a href=# onclick="fetch('/api/settings',{method:'POST',body:new URLSearchParams({chime:1})});return false">Play</a></label>
+<label class=chk><input type=checkbox id=bootsnd> Start-up sound: a short chime with the Track Fly animation when the display is switched on (not when it wakes from sleep).</label>
 <label class=chk><input type=checkbox id=vu> VU meter: while music plays the screen becomes a 12-band spectrum from the microphone. PWR pressed twice also toggles it.</label>
 <label class=chk><input type=checkbox data-bit=8> Elapsed / total time</label>
 <label class=chk><input type=checkbox data-bit=16> Battery</label>
