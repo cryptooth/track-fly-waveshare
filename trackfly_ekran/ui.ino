@@ -644,7 +644,7 @@ static void updateTop() {
     toastUntil = 0;
     lv_obj_set_style_text_color(lblTop, C_DIM, 0);
     showObj(lblTop, cfg.show & SHOW_TOPLINE);
-    topText = "";
+    topText = "\x01";   // never equal to a real line: the toast text is always replaced (even by "")
   }
   String t;
   if (!wifiReady()) t = "offline";

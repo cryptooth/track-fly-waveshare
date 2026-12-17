@@ -7,6 +7,7 @@
 // ---------- Settings (stored in NVS namespace "tfe") ----------
 struct Settings {
   String feed    = "http://192.168.86.251:8765";  // Track Fly address (host:port)
+  String primary  = "";              // name of the primary Track Fly (_trackfly._tcp); empty = learn it
   String zone    = "";              // ?zone= (Roon zone), empty = none
   String source  = "";              // &source= filter, empty = auto
   String name    = "";              // mDNS name -> http://<name>.local (default track-fly-<mac4>)
@@ -109,7 +110,16 @@ struct Target { String label, source, zone; };
 struct CtrlMsg { char action[12]; int value; };   // one queued /control request
 int  feedTargets(Target *out, int max);
 void feedControl(const char *action, int value = -1);   // queued, sent by the feed task
-bool feedTakeDiscovered(String &base);
+// Which Track Fly to read: the primary (cfg.primary at cfg.feed) or, while it is away, a backup.
+struct TfFound { String name, base; };          // one Track Fly seen on the LAN
+struct Pick { bool has = false, clearBackup = false; String feed, primary, backup, backupName, toast; };   // a search's verdict
+String feedSaved();                             // the primary's address, "http://host:port"
+String feedBackupName();                        // the Track Fly filling in; "" = on the primary
+int  feedFound(TfFound *out, int max);          // what the last search found
+void feedSearch();                              // search the LAN now (web page)
+bool feedSearching();
+void feedApplyDiscovery();                      // loop task: apply what a search decided
+void feedChosen(const String &addr, const String &primary, bool hasPrimary);   // loop task
 bool newsTake(String &text, uint32_t &rev);   // headlines as one line; rev changes when they do
 String newsStatus();                          // for the web page
 void newsRefresh();                           // read the feed again now (settings saved)                   // new Track Fly address found on the LAN

@@ -189,7 +189,7 @@ void bleLoop() {
   String ssid = doc["ssid"] | "", pass = doc["pass"] | "", feed = doc["feed"] | "";
   ssid.trim(); feed.trim();
   if (!ssid.length()) { bleStatus("failed", "Network name is empty"); return; }
-  if (feed.length()) { cfg.feed = feed; settingsSave(); }
+  if (feed.length()) { feedChosen(feed, "", false); settingsSave(); }
   if (scanning) { WiFi.scanDelete(); scanning = false; }
   bleJoining = true;
   bleStatus("connecting", ssid);

@@ -20,7 +20,7 @@
  *        partition app3M_fat9M_16MB which has two OTA slots)
  */
 
-#define FW_VERSION "0.13.3"
+#define FW_VERSION "0.14.0"
 
 #include <Arduino.h>
 #include <esp_mac.h>
@@ -56,6 +56,7 @@ String macSuffix() {
 void settingsLoad() {
   prefs.begin("tfe", true);
   cfg.feed    = prefs.getString("feed", cfg.feed);
+  cfg.primary = prefs.getString("prim", cfg.primary);
   cfg.zone    = prefs.getString("zone", cfg.zone);
   cfg.source  = prefs.getString("source", cfg.source);
   // Default name: track-fly-<last 4 hex digits of the MAC>, unique on a network with
@@ -106,6 +107,7 @@ void settingsLoad() {
 void settingsSave() {
   prefs.begin("tfe", false);
   prefs.putString("feed", cfg.feed);
+  prefs.putString("prim", cfg.primary);
   prefs.putString("zone", cfg.zone);
   prefs.putString("source", cfg.source);
   prefs.putString("name", cfg.name);

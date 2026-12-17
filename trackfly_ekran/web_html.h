@@ -94,7 +94,11 @@ static const char CONTROL_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><me
 </section>
 
 <section><h2>Feed</h2>
+<label>Primary Track Fly</label><select id=prim></select>
 <label>Track Fly address</label><input type=text id=feed placeholder="http://192.168.1.20:8765">
+<p class=hint id=primst></p>
+<p class=hint>The display reads its primary Track Fly. While that one is off, another Track Fly on the network fills in, and the display goes back as soon as the primary is on again.</p>
+<button type=button class=ghost id=scan>Search the network</button>
 <label>Follow</label><select id=follow></select>
 <p class=hint>Auto shows whatever is playing. Pick a Roon zone or a player to stick to it. The same list is on the device: tap, then the &lt; &gt; corners.</p>
 </section>
@@ -155,6 +159,18 @@ static const char CONTROL_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><me
 <div class=savebar><button onclick=save()>Save settings</button><div class=st id=st></div></div></main>
 <script>
 const $=i=>document.getElementById(i);let BR=3,SP=1,first=true;
+let FOUND=[],PRIMK=null,primTouched=false;
+function primFill(j){const s=$('prim'),f=j.found||[],v=primTouched?s.value:(j.primary||'');s.innerHTML='';
+ s.add(new Option('Not chosen (the Track Fly at the address below)',''));
+ f.forEach(x=>s.add(new Option(x.name+' · '+x.url.replace('http://',''),x.name)));
+ if(v&&!f.some(x=>x.name==v))s.add(new Option(v+' (not found now)',v));
+ s.value=v;FOUND=f;}
+function primShow(j){const k=JSON.stringify([j.found,j.primary]);if(k!=PRIMK){if(PRIMK===null&&!(j.found||[]).length)scan();PRIMK=k;primFill(j);}
+ $('primst').textContent=j.searching?'Searching the network…':j.backup?'The primary is not found: '+j.backup+' fills in until it is back.':!j.primary?'No primary yet: the Track Fly at this address becomes it.':'';}
+async function scan(){$('primst').textContent='Searching the network…';try{await fetch('/api/settings',{method:'POST',body:new URLSearchParams({search:1})});}catch(e){}}
+$('scan').onclick=scan;
+$('prim').onchange=()=>{primTouched=true;const x=FOUND.find(x=>x.name==$('prim').value);if(x)$('feed').value=x.url;};
+$('feed').oninput=()=>{primTouched=true;const u=$('feed').value.trim().replace(/\/+$/,''),x=FOUND.find(x=>x.url==u||x.url=='http://'+u);$('prim').value=x?x.name:'';};
 const m2t=m=>('0'+(m/60|0)).slice(-2)+':'+('0'+(m%60)).slice(-2);
 const t2m=s=>{const a=(s||'0:0').split(':');return (+a[0])*60+(+a[1]);};
 const BITS=[...document.querySelectorAll('[data-bit]')];
@@ -196,6 +212,7 @@ async function poll(){
   $('ntt').textContent=n.title||n.text||' ';$('nar').textContent=n.artist||'';
   $('bat').textContent=j.bat+'% · '+j.volts.toFixed(2)+' V'+(j.charging?' · charging':'');
   $('wifi').textContent=j.ssid+' · '+j.rssi+' dBm';$('addr').textContent=j.ip;
+  primShow(j);
   if(first){first=false;$('newson').checked=j.newsOn;$('newsurl').value=j.newsUrl||'';$('newsn').value=String(j.newsN||10);if(![...$('newsn').options].some(o=>o.selected))$('newsn').add(new Option(j.newsN,j.newsN,true,true));
    $('feed').value=j.feed;$('name').value=j.name;$('rotate').value=j.rotate;$('night').checked=j.night;$('nfrom').value=m2t(j.nightFrom);$('nto').value=m2t(j.nightTo);$('nmode').value=j.nightMode;$('sleep').checked=j.sleep;$('sleepm').value=j.sleepMin;$('vu').checked=j.vu;$('bootsnd').checked=j.bootSound!==false;$('oled').value=String(j.oled||0);
    tzShow(j);BR=j.bright;SP=j.speed;seg();
@@ -210,7 +227,7 @@ async function poll(){
 }
 async function save(){
  const fv=$('follow').value.split('|');
- const b=new URLSearchParams({feed:$('feed').value,source:fv[0],zone:fv.slice(1).join('|'),
+ const b=new URLSearchParams({feed:$('feed').value,primary:$('prim').value,source:fv[0],zone:fv.slice(1).join('|'),
   bright:BR,speed:SP,show:BITS.reduce((m,c)=>c.checked?m|+c.dataset.bit:m,0xFF00),batStyle:$('batst').value,art:$('art').checked?1:0,artTint:$('arttint').value,rotate:$('rotate').value,night:$('night').checked?1:0,nightFrom:t2m($('nfrom').value),nightTo:t2m($('nto').value),nightMode:$('nmode').value,sleep:$('sleep').checked?1:0,sleepMin:$('sleepm').value,vu:$('vu').checked?1:0,bootSound:$('bootsnd').checked?1:0,oled:$('oled').value,...tzOut(),name:$('name').value,newsOn:$('newson').checked?1:0,newsUrl:$('newsurl').value,newsN:$('newsn').value});
  if($('wpass').value)b.append('wpass',$('wpass').value);
  if($('nopass').checked)b.append('nopass','1');

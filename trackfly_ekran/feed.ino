@@ -100,28 +100,153 @@ static void sendControl(const CtrlMsg &m) {
   Serial.printf("control %s %d -> %s\n", m.action, m.value, ok ? "ok" : "failed");
 }
 
-// Track Fly announces itself as _trackfly._tcp. After a few failed reads, look it up
-// on the LAN; if it now lives at another address, the loop task saves the new one.
-static String foundFeed;          // guarded by feedMux, taken by feedTakeDiscovered()
+// ---------- Which Track Fly: a primary and, while it is away, a backup ----------
+// Track Fly announces itself as _trackfly._tcp under its computer's name. The display remembers
+// the name of its primary Track Fly (cfg.primary) and where it was last (cfg.feed). When the feed
+// stops answering, it searches the LAN: the primary at a new address is followed and saved; while
+// the primary is missing another Track Fly fills in (not saved), and the display goes back as
+// soon as the primary shows up again (searched every minute while on the backup). With no
+// primary yet, the one at the saved address becomes it (or the first one found, if that is gone).
+#define FOUND_MAX 6
+static TfFound found[FOUND_MAX];   // last search, guarded by feedMux
+static int foundCount = 0;
+static bool searched = false;
+static volatile bool searchAsk = false, searching = false;
+static String backupBase, backupName;   // the Track Fly filling in; empty = on the primary (bkLock)
+static SemaphoreHandle_t bkMux;         // read by both tasks: guard the backup strings
+static void bkLock() { if (!bkMux) bkMux = xSemaphoreCreateMutex(); xSemaphoreTake(bkMux, portMAX_DELAY); }
+static void bkUnlock() { xSemaphoreGive(bkMux); }
+static void setBackup(const String &base, const String &name) { bkLock(); backupBase = base; backupName = name; bkUnlock(); }
+static bool onBackup() { bkLock(); bool b = backupBase.length() > 0; bkUnlock(); return b; }
+static Pick pick;                       // what the last search decided (struct in app.h), applied by the loop task
 
-static void discover() {
-  int n = MDNS.queryService("trackfly", "tcp");
-  if (n <= 0) { Serial.println("discover: no Track Fly on the LAN"); return; }
-  String base = "http://" + MDNS.address(0).toString() + ":" + String(MDNS.port(0));
-  Serial.println("discover: Track Fly at " + base);
-  if (base == feedBase()) return;
-  xSemaphoreTake(feedMux, portMAX_DELAY);
-  foundFeed = base;
-  xSemaphoreGive(feedMux);
+static String normBase(String u) {      // "192.168.1.20:8765/now?x" -> "http://192.168.1.20:8765"
+  u.trim();
+  if (!u.length()) return u;
+  if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u;
+  int s = u.indexOf('/', u.indexOf("//") + 2);
+  if (s > 0) u = u.substring(0, s);
+  return u;
 }
 
-bool feedTakeDiscovered(String &out) {
+String feedSaved() { return normBase(cfg.feed); }
+String feedBase() { bkLock(); String b = backupBase; bkUnlock(); return b.length() ? b : feedSaved(); }
+String feedBackupName() { bkLock(); String n = backupName; bkUnlock(); return n; }
+void feedSearch() { searchAsk = true; feedKick(); }
+bool feedSearching() { return searchAsk || searching; }
+
+int feedFound(TfFound *out, int max) {
   xSemaphoreTake(feedMux, portMAX_DELAY);
-  bool has = foundFeed.length() > 0;
-  out = foundFeed;
-  foundFeed = "";
+  int n = min(foundCount, max);
+  for (int i = 0; i < n; i++) out[i] = found[i];
   xSemaphoreGive(feedMux);
-  return has;
+  return n;
+}
+
+// Decide from one search. failing = the address in use stopped answering.
+static Pick decide(const TfFound *l, int c, bool failing) {
+  Pick p;
+  String saved = feedSaved();
+  bkLock(); String bk = backupBase; bkUnlock();
+  int prim = -1, atSaved = -1;
+  for (int i = 0; i < c; i++) {
+    if (cfg.primary.length() && l[i].name == cfg.primary) prim = i;
+    if (l[i].base == saved && atSaved < 0) atSaved = i;
+  }
+  // The primary's name is not there but its address answers: renamed, or never learnt yet.
+  if (prim < 0 && atSaved >= 0) prim = atSaved;
+  // Answering the search is not enough while its feed fails or a backup fills in (a sleeping
+  // Mac's Bonjour can be answered by another device): its /now must answer too.
+  int dead = -1;
+  String body;
+  if (prim >= 0 && (failing || bk.length()) && !httpGet(l[prim].base + "/now", body)) {
+    Serial.println("discover: " + l[prim].name + " is listed but does not answer");
+    dead = prim; prim = -1;
+  }
+  int other = -1;                                      // the first one that is not the dead primary
+  for (int i = 0; i < c && other < 0; i++) if (i != dead) other = i;
+  if (prim >= 0) {
+    if (l[prim].name != cfg.primary) p.primary = l[prim].name;
+    if (l[prim].base != saved) { p.feed = l[prim].base; p.toast = "Track Fly at " + l[prim].base.substring(7); }
+    if (bk.length()) { p.clearBackup = true; p.toast = "Back to " + l[prim].name; }
+  } else if (other >= 0 && failing && !cfg.primary.length()) {
+    p.primary = l[other].name; p.feed = l[other].base;   // nothing learnt yet: the first one found
+    p.toast = "Track Fly at " + l[other].base.substring(7);
+  } else if (other >= 0 && failing) {                  // primary away: fill in with another one
+    int b = other;
+    for (int i = 0; i < c; i++) if (i != dead && l[i].base != bk) { b = i; break; }
+    if (l[b].base != bk) { p.backup = l[b].base; p.backupName = l[b].name; p.toast = "Using " + l[b].name; }
+  } else if (other < 0 && failing && bk.length()) {
+    p.clearBackup = true;                              // the backup is gone too: wait for the primary
+  }
+  p.has = p.feed.length() || p.primary.length() || p.backup.length() || p.clearBackup;
+  return p;
+}
+
+static void discover(bool failing) {
+  searching = true;
+  TfFound l[FOUND_MAX]; int c = 0;
+  int n = MDNS.queryService("trackfly", "tcp");
+  for (int i = 0; i < n && c < FOUND_MAX; i++) {
+    IPAddress ip = MDNS.address(i);
+    String name = MDNS.instanceName(i);
+    if (ip == IPAddress((uint32_t)0)) continue;
+    if (!name.length()) name = MDNS.hostname(i);
+    bool dup = false;
+    for (int j = 0; j < c; j++) dup |= l[j].name == name;
+    if (dup) continue;
+    l[c].name = name;
+    l[c].base = "http://" + ip.toString() + ":" + String(MDNS.port(i));
+    Serial.println("discover: " + l[c].name + " at " + l[c].base);
+    c++;
+  }
+  if (!c) Serial.println("discover: no Track Fly on the LAN");
+  Pick p = decide(l, c, failing);
+  xSemaphoreTake(feedMux, portMAX_DELAY);
+  for (int i = 0; i < c; i++) found[i] = l[i];
+  foundCount = c;
+  searched = true;
+  if (p.has) pick = p;
+  xSemaphoreGive(feedMux);
+  searching = false;
+}
+
+// Loop task: apply what the last search decided (settings are only changed from here).
+void feedApplyDiscovery() {
+  xSemaphoreTake(feedMux, portMAX_DELAY);
+  Pick p = pick;
+  pick = Pick();
+  xSemaphoreGive(feedMux);
+  if (!p.has) return;
+  bool save = false;
+  if (p.primary.length()) { cfg.primary = p.primary; save = true; }
+  if (p.feed.length())    { cfg.feed = p.feed; save = true; }
+  if (p.clearBackup)      setBackup("", "");
+  if (p.backup.length())  setBackup(p.backup, p.backupName);
+  if (save) settingsSave();
+  feedKick();
+  if (p.toast.length()) uiToast(p.toast);
+  Serial.printf("feed: primary '%s' at %s, now reading %s\n", cfg.primary.c_str(), feedSaved().c_str(), feedBase().c_str());
+}
+
+// Loop task: someone typed an address or picked a Track Fly (web page, setup, Bluetooth, Mac app).
+// The one picked is the primary. A typed address takes the name of the Track Fly found there,
+// or learns it from the next search.
+void feedChosen(const String &addr, const String &primary, bool hasPrimary) {
+  String a = normBase(addr);
+  if (!a.length()) return;
+  String oldBase = feedSaved(), oldPrim = cfg.primary;
+  cfg.feed = a;
+  if (hasPrimary) cfg.primary = primary;
+  else if (a != oldBase) {
+    cfg.primary = "";
+    TfFound l[FOUND_MAX]; int c = feedFound(l, FOUND_MAX);
+    for (int i = 0; i < c; i++) if (l[i].base == a) { cfg.primary = l[i].name; break; }
+  }
+  if (a != oldBase || cfg.primary != oldPrim) {
+    setBackup("", "");
+    if (!cfg.primary.length()) searchAsk = true;
+  }
 }
 
 static bool sameTrack(const NowPlaying &a, const NowPlaying &b) {
@@ -237,10 +362,14 @@ static void feedTask(void *) {
       if (ok) artFetch(n.state == "playing" || n.state == "paused" ? n.artwork : String(""));
       if (ok) fetchNews();
       if (!lastSources || millis() - lastSources > 30000) { fetchTargets(); lastSources = millis(); }
+      // Search the LAN when asked (web page), once at start while no primary is known, and every
+      // minute while the feed fails or a backup fills in for the primary.
       static uint32_t lastDiscover = 0;
-      if (fails >= 3 && (!lastDiscover || millis() - lastDiscover > 60000)) {
+      bool due = !lastDiscover || millis() - lastDiscover > 60000;
+      if (searchAsk || (!searched && !cfg.primary.length()) || ((fails >= 3 || onBackup()) && due)) {
+        searchAsk = false;
         lastDiscover = millis();
-        discover();
+        discover(fails >= 3);
       }
       if (!ok) wait = 8000;
       else if (n.state == "playing") wait = 2000;
